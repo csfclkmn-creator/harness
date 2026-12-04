@@ -962,6 +962,7 @@ private fun ChatScreenContent(
             saved = state.conversation.lastTeam,
             choices = state.teamChoices,
             leadProviderId = state.activeProvider?.id,
+            fromMessage = state.teamProposal != null,
             onSave = viewModel::saveTeam,
             onOpenMember = { id -> viewModel.openTeamMemberChat(id) { chat -> viewModel.dismissTeamSheet(); onNavigateToSession(chat) } },
             onDismiss = viewModel::dismissTeamSheet,
