@@ -521,11 +521,15 @@ class TeamCoordinator(
         if (started) { waiting.clear(); carried[leadId] = (carried[leadId] ?: 0) + 1 }
     }
 
-    /** A team just switched on: the lead goes on with the task it was working on, with the team (once its turn is over). */
+    /**
+     * A team just switched on: the lead goes on with the task it was working on, with the team (once its turn is over).
+     * Waits up to 30 minutes for a turn in progress (buddy-android's startTeamWhenFree); if the lead is still busy the team is on
+     * anyway and the brief in its next turn says so.
+     */
     private fun kickoff(leadId: String) {
         scope.launch {
-            var waited = 0
-            while (runs.isRunning(leadId) && waited < 120_000) { delay(400); waited += 400 }
+            var waited = 0L
+            while (runs.isRunning(leadId) && waited < KICKOFF_WAIT_MS) { delay(400); waited += 400 }
             if (runs.isRunning(leadId) || team(leadId) == null) return@launch
             if (sessions.messages(leadId).none { it.role == Role.USER }) return@launch
             try {
@@ -575,6 +579,7 @@ class TeamCoordinator(
     companion object {
         const val MAX_CARRY_ON = 8
         private const val BUSY_WAIT_MS = 600_000L
+        private const val KICKOFF_WAIT_MS = 1_800_000L
         private const val REPORT_WAIT_MS = 1_200_000L
     }
 }
