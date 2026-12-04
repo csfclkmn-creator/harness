@@ -41,9 +41,20 @@ object TeamPrompts {
     /** Starts the optional second line of a note: the message the answer is for. */
     const val QUOTE = '\u001E'
 
-    fun note(m: TeamMember, text: String, via: String? = null, quote: String? = null): String =
+    /** Starts the last line of a note: the files the member wrote for this answer. */
+    const val FILES = '\u001D'
+
+    /** Who wrote a note (colour and name), so consecutive notes of one member can be folded together. */
+    fun noteWho(text: String): String {
+        val end = text.indexOf(']')
+        if (end < 0) return text
+        return text.substring(0, end) + "|" + text.substring(end + 1).trimStart().substringBefore('\n').substringBefore(VIA)
+    }
+
+    fun note(m: TeamMember, text: String, via: String? = null, quote: String? = null, files: List<String> = emptyList()): String =
         "$NOTE_PREFIX${m.color}] ${m.name.replace('\n', ' ')}${if (via.isNullOrBlank()) "" else "$VIA${via.replace('\n', ' ')}"}\n" +
-            (if (quote.isNullOrBlank()) "" else "$QUOTE${clip(quote.replace('\n', ' '), 160)}\n") + text
+            (if (quote.isNullOrBlank()) "" else "$QUOTE${clip(quote.replace('\n', ' '), 160)}\n") + text +
+            (if (files.isEmpty()) "" else "\n$FILES${files.joinToString(", ")}")
 
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
 

@@ -81,38 +81,62 @@ private val teamLight = listOf(0xFF2563C9, 0xFF1E7F4E, 0xFF7445C7, 0xFF8A6A00, 0
 fun teamColor(index: Int, dark: Boolean): Color =
     Color((if (dark) teamDark else teamLight)[Math.floorMod(index, teamDark.size)])
 
-/** A member's answer in the lead's chat, under its name and colour. [text] is a note made by TeamPrompts.note. */
-@Composable
-fun TeamNoteCard(text: String) {
+private class NoteParts(val color: Int, val name: String, val via: String, val quote: String, val body: String, val files: String)
+
+private fun parseNote(text: String): NoteParts {
     val end = text.indexOf(']')
     val color = text.substring(TeamPrompts.NOTE_PREFIX.length, end.coerceAtLeast(TeamPrompts.NOTE_PREFIX.length)).toIntOrNull() ?: 0
     val rest = text.substring((end + 1).coerceAtLeast(0)).trimStart()
     val head = rest.substringBefore('\n')
-    val name = head.substringBefore(TeamPrompts.VIA)
-    val via = head.substringAfter(TeamPrompts.VIA, "")
     var body = rest.substringAfter('\n', "")
     var quote = ""
     if (body.startsWith(TeamPrompts.QUOTE)) {
         quote = body.substringBefore('\n').drop(1)
         body = body.substringAfter('\n', "")
     }
-    val accent = teamColor(color, isSystemInDarkTheme())
+    var files = ""
+    val at = body.lastIndexOf(TeamPrompts.FILES)
+    if (at >= 0 && body.indexOf('\n', at) < 0) { files = body.substring(at + 1); body = body.substring(0, at).trimEnd() }
+    return NoteParts(color, head.substringBefore(TeamPrompts.VIA), head.substringAfter(TeamPrompts.VIA, ""), quote, body, files)
+}
+
+/**
+ * A member's answer in the lead's chat, under its name and colour. [text] is a note made by TeamPrompts.note; [earlier] are that
+ * member's notes just before it, folded away until "Show all". Long answers fold too.
+ */
+@Composable
+fun TeamNoteCard(text: String, earlier: List<String> = emptyList()) {
+    val shown = parseNote(text)
+    val accent = teamColor(shown.color, isSystemInDarkTheme())
     var open by remember(text) { mutableStateOf(false) }
-    val long = body.length > 600 || body.count { it == '\n' } > 10
+    val long = shown.body.length > 600 || shown.body.count { it == '\n' } > 10
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(accent, RoundedCornerShape(2.dp)))
         Column(Modifier.padding(start = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = MaterialTheme.typography.labelLarge, color = accent)
-                if (via.isNotBlank()) Text(via, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+            if (open) earlier.forEach { old ->
+                val p = parseNote(old)
+                NoteBody(p, accent, false, {})
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
             }
-            if (quote.isNotBlank()) Text("Re: $quote", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp))
-            Text(body, style = MaterialTheme.typography.bodyMedium, maxLines = if (long && !open) 10 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            if (long) TextButton(onClick = { open = !open }) { Text(if (open) "Show less" else "Show all", fontSize = 12.sp) }
+            NoteBody(shown, accent, long && !open, {})
+            if (long || earlier.isNotEmpty()) TextButton(onClick = { open = !open }) {
+                Text(if (open) "Show less" else if (earlier.isNotEmpty()) "Show all ${earlier.size + 1}" else "Show all", fontSize = 12.sp)
+            }
         }
     }
+}
+
+@Composable
+private fun NoteBody(p: NoteParts, accent: Color, fold: Boolean, unused: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(p.name, style = MaterialTheme.typography.labelLarge, color = accent)
+        if (p.via.isNotBlank()) Text(p.via, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+    }
+    if (p.quote.isNotBlank()) Text("Re: ${p.quote}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp))
+    Text(p.body, style = MaterialTheme.typography.bodyMedium, maxLines = if (fold) 10 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+    if (p.files.isNotBlank()) Text("Files: ${p.files}", fontSize = 12.sp, color = accent, modifier = Modifier.padding(top = 4.dp))
 }
 
 private val LeaderDark = Color(0xFFE89B7F)

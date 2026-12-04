@@ -2617,8 +2617,19 @@ private fun ChatScreenContent(
                                             busy = state.busy, onRetry = { viewModel.send("/compact") })
                                     }
                                 } else if (message.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX)) {
-                                    indexedItem(key = "message-$messageKey-team", contentType = ChatListContentType.System) {
-                                        com.androidharness.app.ui.chat.components.TeamNoteCard(message.text)
+                                    // Consecutive answers of one member fold into one card: the last one shows, the rest open with Show all.
+                                    val who = com.androidharness.app.agent.TeamPrompts.noteWho(message.text)
+                                    fun sameMember(i: Int) = state.messages.getOrNull(i)?.let { m ->
+                                        m.role == Role.SYSTEM && m.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX) &&
+                                            com.androidharness.app.agent.TeamPrompts.noteWho(m.text) == who
+                                    } == true
+                                    if (!sameMember(messageIndex + 1)) {
+                                        val earlier = ArrayList<String>()
+                                        var back = messageIndex - 1
+                                        while (sameMember(back)) { earlier.add(0, state.messages[back].text); back-- }
+                                        indexedItem(key = "message-$messageKey-team", contentType = ChatListContentType.System) {
+                                            com.androidharness.app.ui.chat.components.TeamNoteCard(message.text, earlier)
+                                        }
                                     }
                                 } else if (message.text.startsWith(com.androidharness.app.agent.TeamPrompts.EVENT_PREFIX)) {
                                     indexedItem(key = "message-$messageKey-teamevent", contentType = ChatListContentType.System) {

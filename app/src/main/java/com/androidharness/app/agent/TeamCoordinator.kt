@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.ConcurrentHashMap
 
 /** What a lead's run was started with; members reuse its provider, key and limits. */
@@ -76,7 +78,7 @@ class TeamCoordinator(
     private val proposalFlow = MutableSharedFlow<TeamProposal>(extraBufferCapacity = 4)
     val proposals: SharedFlow<TeamProposal> = proposalFlow.asSharedFlow()
 
-    private class NoteItem(val member: TeamMember, val text: String, val size: Int, val chat: String, val via: String? = null, val quote: String? = null)
+    private class NoteItem(val member: TeamMember, val text: String, val size: Int, val chat: String, val via: String? = null, val quote: String? = null, val files: List<String> = emptyList())
 
     init {
         // Chats that are gone take their team bookkeeping with them.
@@ -326,8 +328,8 @@ class TeamCoordinator(
     }
 
     /** A note from [m] in the lead's chat, as it happens. */
-    private suspend fun say(leadId: String, m: TeamMember, text: String, via: String? = null, quote: String? = null) {
-        try { sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.note(m, text, via, quote))) }
+    private suspend fun say(leadId: String, m: TeamMember, text: String, via: String? = null, quote: String? = null, files: List<String> = emptyList()) {
+        try { sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.note(m, text, via, quote, files))) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { }
     }
@@ -479,10 +481,14 @@ class TeamCoordinator(
         val text = answerText(chat, before)
         if (live.cancelled && text == null) { direct -= chat; afterMember(leadId); return }
         val said = text ?: live.error?.let { "failed: $it" }
+        val wrote = sessions.messages(chat).drop(before).flatMap { it.toolCalls }
+            .filter { it.name == "write_file" || it.name == "edit_file" || it.name == "multi_edit" }
+            .mapNotNull { call -> runCatching { kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson).jsonObject["path"]?.jsonPrimitive?.content }.getOrNull() }
+            .distinct().take(8)
         val asked = sessions.messages(chat).getOrNull(before)?.takeIf { it.role == Role.USER }?.text
             ?.removePrefix(TeamPrompts.FROM_LEAD)?.removePrefix(TeamPrompts.DIRECT)
         if (said != null) notes.getOrPut(leadId) { mutableListOf() }.let { list -> synchronized(list) {
-            list.add(NoteItem(m, if (text != null && live.error != null) "$text\n(failed: ${live.error})" else said, size, chat, via, asked))
+            list.add(NoteItem(m, if (text != null && live.error != null) "$text\n(failed: ${live.error})" else said, size, chat, via, asked, wrote))
         } }
         val wasDirect = direct.remove(chat)
         if (!wasDirect && chat !in awaited && (heard[chat] ?: -1) < size) unheard.getOrPut(leadId) { ConcurrentHashMap.newKeySet<String>() }.add(chat)
@@ -551,7 +557,7 @@ class TeamCoordinator(
         val items = synchronized(notes.getOrPut(leadId) { mutableListOf() }) {
             notes.getValue(leadId).toList().also { notes.getValue(leadId).clear() }
         }
-        for (item in items) say(leadId, item.member, item.text, item.via, item.quote)
+        for (item in items) say(leadId, item.member, item.text, item.via, item.quote, item.files)
     }
 
     private suspend fun carryOn(leadId: String) {
