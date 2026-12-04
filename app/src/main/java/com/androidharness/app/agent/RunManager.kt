@@ -557,8 +557,9 @@ class RunManager(
         val mayProposeTeam = !conversation.isChat && conversation.team == null && conversation.teamMember == null && mode == AgentMode.ACT
         if (leadsTeam || mayProposeTeam) team.remember(sid, TeamRunSettings(config, apiKey, maxOutputTokens, maxContextTokens, thinking, maxIterations))
         val teamText = if (conversation.isChat || (!leadsTeam && conversation.teamMember == null)) "" else team.systemPrompt(sid, conversation)
-        // A member's instructions are its system prompt; a lead's brief and digest go in front of its user message (buddy-android).
-        val teamPrompt = if (leadsTeam) "" else teamText
+        // A member's instructions are its system prompt. A lead's brief and digest also go in front of its user message
+        // (buddy-android), and stay in the system prompt as well: a long run's compaction can summarize that message away.
+        val teamPrompt = teamText
         val leadBrief = if (leadsTeam) teamText else ""
         // A llama.cpp server holds only what it was started with, whatever the settings say.
         val serverContext = com.androidharness.app.llm.ServerContext.tokens(runConfig, apiKey)
