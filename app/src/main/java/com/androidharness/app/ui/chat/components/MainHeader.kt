@@ -256,7 +256,14 @@ internal fun MainHeader(
                                     },
                                 )
                                 if (onTeam != null) DropdownMenuItem(
-                                    text = { Text("Team") },
+                                    text = {
+                                        androidx.compose.foundation.layout.Column {
+                                            val team = conversation.team
+                                            Text(if (team != null) "Change team" else "Team")
+                                            if (team != null) Text("${shapeLabel(team.structure)} · ${team.members.size} ${if (team.members.size == 1) "member" else "members"}",
+                                                style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                                        }
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Outlined.Groups,
