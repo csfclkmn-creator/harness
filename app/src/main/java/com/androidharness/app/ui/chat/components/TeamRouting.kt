@@ -136,3 +136,11 @@ fun TeamEventLine(text: String) {
         Text(text.removePrefix(TeamPrompts.EVENT_PREFIX), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** The small line above the user's message when it also went to members. [text] starts with TeamPrompts.TAG_PREFIX. */
+@Composable
+fun TeamTagLine(text: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp), horizontalArrangement = Arrangement.End) {
+        Text("To " + text.removePrefix(TeamPrompts.TAG_PREFIX), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

@@ -353,11 +353,13 @@ class TeamCoordinator(
      * The user wrote to members directly (the recipient chooser). A member that is working takes it as a note for its next step;
      * an idle one starts on it. Returns what went wrong, or null when it went out. Ported from Team.tell in buddy-android.
      */
-    suspend fun userTell(leadId: String, memberIds: List<String>, text: String, hasFiles: Boolean, showCard: Boolean): String? {
+    suspend fun userTell(leadId: String, memberIds: List<String>, text: String, images: List<com.androidharness.app.core.ImageRef>, hasFiles: Boolean, toLeader: Boolean): String? {
         val t = team(leadId) ?: return "This chat has no team."
         val targets = memberIds.distinct().mapNotNull { t.member(it) }
         if (targets.isEmpty()) return "Choose who the message goes to."
-        if (hasFiles) return "Attachments go to the leader only. Choose the leader, or send without attachments."
+        // A member that is still working takes no attachments; it is told to wait (as buddy-android does).
+        if (hasFiles && targets.any { m -> memberChat(leadId, m.id)?.let(::isBusy) == true })
+            return "This chat is still working. Send attachments when it's done."
         val run = leadSettings[leadId]
             ?: return "Send the leader a message first: the team runs on the agent this chat last worked with."
         // Every member must be able to run before anything is sent.
@@ -365,7 +367,8 @@ class TeamCoordinator(
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { return e.message ?: "A member could not start." }
         userSpoke(leadId)
-        if (showCard) sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.to(targets.map { it.name }, text)))
+        if (!toLeader) sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.to(targets.map { it.name }, text)))
+        else sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.TAG_PREFIX + (listOf("Leader") + targets.map { it.name }).joinToString(", ")))
         val words = TeamPrompts.DIRECT + text
         for (m in targets) {
             try {
@@ -374,7 +377,7 @@ class TeamCoordinator(
                 val (provider, key) = resolved.getValue(m.id)
                 placeMember(leadId, t, m, chat)
                 direct += chat
-                try { launchMember(leadId, m, chat, sessions.messages(chat).size, words, provider, key, run) }
+                try { launchMember(leadId, m, chat, sessions.messages(chat).size, words, provider, key, run, images) }
                 catch (e: Exception) { direct -= chat; throw e }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { return "${m.name}: ${e.message ?: "could not start"}" }
@@ -415,11 +418,11 @@ class TeamCoordinator(
     }
 
     private suspend fun launchMember(leadId: String, m: TeamMember, chat: String, before: Int, text: String,
-        provider: ProviderConfig, key: String, run: TeamRunSettings) {
+        provider: ProviderConfig, key: String, run: TeamRunSettings, images: List<com.androidharness.app.core.ImageRef> = emptyList()) {
         val prefs = settings.settings.first()
         ownStarts += chat
         try {
-            runs.startRun(chat, text, emptyList(), provider, key, prefs.permissionMode, AgentMode.ACT,
+            runs.startRun(chat, text, images, provider, key, prefs.permissionMode, AgentMode.ACT,
                 run.maxOutputTokens, run.maxContextTokens, run.thinking, run.maxIterations, notifyOnFinish = false)
         } finally { ownStarts -= chat }
         watchers[chat]?.cancel()

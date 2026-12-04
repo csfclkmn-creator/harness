@@ -27,7 +27,11 @@ object TeamPrompts {
     /** A line in the lead's chat saying the team was switched on, changed or off (never sent to the model). */
     const val EVENT_PREFIX = "[team-event] "
 
-    fun isShownOnly(text: String) = text.startsWith(NOTE_PREFIX) || text.startsWith(TO_PREFIX) || text.startsWith(EVENT_PREFIX)
+    /** A small line above the user's own message when it also went to members: "[team-tag] Leader, Names". */
+    const val TAG_PREFIX = "[team-tag] "
+
+    fun isShownOnly(text: String) = text.startsWith(NOTE_PREFIX) || text.startsWith(TO_PREFIX) || text.startsWith(EVENT_PREFIX) ||
+        text.startsWith(TAG_PREFIX)
 
     fun to(names: List<String>, text: String): String = "$TO_PREFIX${names.joinToString(", ") { it.replace('\n', ' ') }}\n$text"
 

@@ -914,21 +914,24 @@ class ChatViewModel(
             val picked = _state.value.teamTo.filter { it == com.androidharness.app.agent.TeamPrompts.LEADER || team0.member(it) != null }.toSet()
             val memberIds = picked.filter { it != com.androidharness.app.agent.TeamPrompts.LEADER }
             if (memberIds.isNotEmpty()) {
-                val hasFiles = _state.value.fileAttachments.isNotEmpty() || _state.value.attachments.isNotEmpty()
-                if (hasFiles) {
-                    _state.update { it.copy(error = "Attachments go to the leader only. Choose the leader, or send without attachments.") }
-                    return false
-                }
+                val imgs = pendingAttachments.toList()
+                val fileItems = pendingFileAttachments.toList()
+                val hasFiles = imgs.isNotEmpty() || fileItems.isNotEmpty()
                 val toLeader = com.androidharness.app.agent.TeamPrompts.LEADER in picked
-                val words = resolved.agentText?.ifBlank { null } ?: trimmed
+                val words0 = resolved.agentText?.ifBlank { null } ?: trimmed
+                val words = FileAttachments.buildMessageSuffix(fileItems).takeIf { it.isNotEmpty() }
+                    ?.let { suffix -> if (words0.isBlank()) suffix else "$words0\n\n$suffix" } ?: words0
                 viewModelScope.launch {
-                    val err = try { c.runManager.team.userTell(teamSid, memberIds, words, hasFiles = false, showCard = !toLeader) }
+                    val err = try { c.runManager.team.userTell(teamSid, memberIds, words, imgs, hasFiles, toLeader) }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { e.message ?: "The message could not be sent." }
                     if (err != null) _state.update { it.copy(error = "Not sent. $err") }
                     else if (toLeader) {
                         val names = memberIds.mapNotNull { team0.member(it)?.name }.joinToString(", ")
                         send("$trimmed\n\n[This also went to $names directly; they answer in this chat under their own names.]", steering, routed = true)
+                    } else {
+                        pendingAttachments.clear(); pendingFileAttachments.clear()
+                        _state.update { it.copy(attachments = emptyList(), fileAttachments = emptyList()) }
                     }
                 }
                 return true

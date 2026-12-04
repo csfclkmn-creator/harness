@@ -2624,6 +2624,10 @@ private fun ChatScreenContent(
                                     indexedItem(key = "message-$messageKey-teamevent", contentType = ChatListContentType.System) {
                                         com.androidharness.app.ui.chat.components.TeamEventLine(message.text)
                                     }
+                                } else if (message.text.startsWith(com.androidharness.app.agent.TeamPrompts.TAG_PREFIX)) {
+                                    indexedItem(key = "message-$messageKey-teamtag", contentType = ChatListContentType.System) {
+                                        com.androidharness.app.ui.chat.components.TeamTagLine(message.text)
+                                    }
                                 } else if (message.text.startsWith(com.androidharness.app.agent.TeamPrompts.TO_PREFIX)) {
                                     indexedItem(key = "message-$messageKey-teamto", contentType = ChatListContentType.System) {
                                         com.androidharness.app.ui.chat.components.TeamToCard(message.text)
