@@ -87,14 +87,30 @@ fun TeamNoteCard(text: String) {
     val end = text.indexOf(']')
     val color = text.substring(TeamPrompts.NOTE_PREFIX.length, end.coerceAtLeast(TeamPrompts.NOTE_PREFIX.length)).toIntOrNull() ?: 0
     val rest = text.substring((end + 1).coerceAtLeast(0)).trimStart()
-    val name = rest.substringBefore('\n')
-    val body = rest.substringAfter('\n', "")
+    val head = rest.substringBefore('\n')
+    val name = head.substringBefore(TeamPrompts.VIA)
+    val via = head.substringAfter(TeamPrompts.VIA, "")
+    var body = rest.substringAfter('\n', "")
+    var quote = ""
+    if (body.startsWith(TeamPrompts.QUOTE)) {
+        quote = body.substringBefore('\n').drop(1)
+        body = body.substringAfter('\n', "")
+    }
     val accent = teamColor(color, isSystemInDarkTheme())
+    var open by remember(text) { mutableStateOf(false) }
+    val long = body.length > 600 || body.count { it == '\n' } > 10
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(accent, RoundedCornerShape(2.dp)))
         Column(Modifier.padding(start = 10.dp)) {
-            Text(name, style = MaterialTheme.typography.labelLarge, color = accent)
-            Text(body, style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.labelLarge, color = accent)
+                if (via.isNotBlank()) Text(via, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+            }
+            if (quote.isNotBlank()) Text("Re: $quote", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp))
+            Text(body, style = MaterialTheme.typography.bodyMedium, maxLines = if (long && !open) 10 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+            if (long) TextButton(onClick = { open = !open }) { Text(if (open) "Show less" else "Show all", fontSize = 12.sp) }
         }
     }
 }

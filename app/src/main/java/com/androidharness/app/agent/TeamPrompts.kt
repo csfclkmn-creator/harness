@@ -31,7 +31,15 @@ object TeamPrompts {
 
     fun to(names: List<String>, text: String): String = "$TO_PREFIX${names.joinToString(", ") { it.replace('\n', ' ') }}\n$text"
 
-    fun note(m: TeamMember, text: String): String = "$NOTE_PREFIX${m.color}] ${m.name.replace('\n', ' ')}\n$text"
+    /** Splits the member's name from the agent and model it ran on, in a note's first line. */
+    const val VIA = '\u001F'
+
+    /** Starts the optional second line of a note: the message the answer is for. */
+    const val QUOTE = '\u001E'
+
+    fun note(m: TeamMember, text: String, via: String? = null, quote: String? = null): String =
+        "$NOTE_PREFIX${m.color}] ${m.name.replace('\n', ' ')}${if (via.isNullOrBlank()) "" else "$VIA${via.replace('\n', ' ')}"}\n" +
+            (if (quote.isNullOrBlank()) "" else "$QUOTE${clip(quote.replace('\n', ' '), 160)}\n") + text
 
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
 

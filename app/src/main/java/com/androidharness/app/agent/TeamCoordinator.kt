@@ -76,7 +76,7 @@ class TeamCoordinator(
     private val proposalFlow = MutableSharedFlow<TeamProposal>(extraBufferCapacity = 4)
     val proposals: SharedFlow<TeamProposal> = proposalFlow.asSharedFlow()
 
-    private class NoteItem(val member: TeamMember, val text: String, val size: Int, val chat: String)
+    private class NoteItem(val member: TeamMember, val text: String, val size: Int, val chat: String, val via: String? = null, val quote: String? = null)
 
     init {
         // Chats that are gone take their team bookkeeping with them.
@@ -326,8 +326,8 @@ class TeamCoordinator(
     }
 
     /** A note from [m] in the lead's chat, as it happens. */
-    private suspend fun say(leadId: String, m: TeamMember, text: String) {
-        try { sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.note(m, text))) }
+    private suspend fun say(leadId: String, m: TeamMember, text: String, via: String? = null, quote: String? = null) {
+        try { sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.note(m, text, via, quote))) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { }
     }
@@ -423,11 +423,12 @@ class TeamCoordinator(
                 run.maxOutputTokens, run.maxContextTokens, run.thinking, run.maxIterations, notifyOnFinish = false)
         } finally { ownStarts -= chat }
         watchers[chat]?.cancel()
-        watchers[chat] = scope.launch { watch(leadId, m, chat, before) }
+        val via = listOf(provider.name, provider.model).filter { it.isNotBlank() }.joinToString(" ")
+        watchers[chat] = scope.launch { watch(leadId, m, chat, before, via) }
     }
 
     /** While a member works: its questions are answered for it, its approvals shown in the lead's chat under its name. */
-    private suspend fun watch(leadId: String, m: TeamMember, chat: String, before: Int) {
+    private suspend fun watch(leadId: String, m: TeamMember, chat: String, before: Int, via: String) {
         var shown: ApprovalRequest? = null
         var relay: ApprovalRequest? = null
         var answering: Job? = null
@@ -475,8 +476,10 @@ class TeamCoordinator(
         val text = answerText(chat, before)
         if (live.cancelled && text == null) { direct -= chat; afterMember(leadId); return }
         val said = text ?: live.error?.let { "failed: $it" }
+        val asked = sessions.messages(chat).getOrNull(before)?.takeIf { it.role == Role.USER }?.text
+            ?.removePrefix(TeamPrompts.FROM_LEAD)?.removePrefix(TeamPrompts.DIRECT)
         if (said != null) notes.getOrPut(leadId) { mutableListOf() }.let { list -> synchronized(list) {
-            list.add(NoteItem(m, if (text != null && live.error != null) "$text\n(failed: ${live.error})" else said, size, chat))
+            list.add(NoteItem(m, if (text != null && live.error != null) "$text\n(failed: ${live.error})" else said, size, chat, via, asked))
         } }
         val wasDirect = direct.remove(chat)
         if (!wasDirect && chat !in awaited && (heard[chat] ?: -1) < size) unheard.getOrPut(leadId) { ConcurrentHashMap.newKeySet<String>() }.add(chat)
@@ -545,7 +548,7 @@ class TeamCoordinator(
         val items = synchronized(notes.getOrPut(leadId) { mutableListOf() }) {
             notes.getValue(leadId).toList().also { notes.getValue(leadId).clear() }
         }
-        for (item in items) say(leadId, item.member, item.text)
+        for (item in items) say(leadId, item.member, item.text, item.via, item.quote)
     }
 
     private suspend fun carryOn(leadId: String) {
