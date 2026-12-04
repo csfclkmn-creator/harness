@@ -27,6 +27,9 @@ object TeamPrompts {
     /** A line in the lead's chat saying the team was switched on, changed or off (never sent to the model). */
     const val EVENT_PREFIX = "[team-event] "
 
+    /** Ends a leader message that also went to members; such a message cannot be edited. */
+    const val ALSO_WENT = "[This also went to "
+
     /** A small line above the user's own message when it also went to members: "[team-tag] Leader, Names". */
     const val TAG_PREFIX = "[team-tag] "
 

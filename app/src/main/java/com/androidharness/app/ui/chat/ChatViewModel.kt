@@ -928,7 +928,7 @@ class ChatViewModel(
                     if (err != null) _state.update { it.copy(error = "Not sent. $err") }
                     else if (toLeader) {
                         val names = memberIds.mapNotNull { team0.member(it)?.name }.joinToString(", ")
-                        send("$trimmed\n\n[This also went to $names directly; they answer in this chat under their own names.]", steering, routed = true)
+                        send("$trimmed\n\n${com.androidharness.app.agent.TeamPrompts.ALSO_WENT}$names directly; they answer in this chat under their own names.]", steering, routed = true)
                     } else {
                         pendingAttachments.clear(); pendingFileAttachments.clear()
                         _state.update { it.copy(attachments = emptyList(), fileAttachments = emptyList()) }
@@ -1647,6 +1647,17 @@ class ChatViewModel(
 
     fun beginEdit(message: ChatMessage) {
         if (message.role != Role.USER || message.id == null) return
+        // In a team chat only a message that went to the leader alone can be edited, and not while the team works (buddy-android).
+        if (_state.value.conversation.team != null) {
+            if (message.text.contains(com.androidharness.app.agent.TeamPrompts.ALSO_WENT)) {
+                _state.update { it.copy(error = "This message also went to members, so it can't be edited.") }
+                return
+            }
+            if (sessionId?.let { c.runManager.team.working(it) } == true) {
+                _state.update { it.copy(error = "The team is working. Edit this when it is done.") }
+                return
+            }
+        }
         if (_state.value.editDraft != null) cancelEdit()
         val (text, files) = FileAttachments.splitForEdit(com.androidharness.app.core.response.UserMessageContent.visibleText(message.text))
         _state.update { it.copy(editDraft = MessageEditDraft(message, text, message.images, files)) }
