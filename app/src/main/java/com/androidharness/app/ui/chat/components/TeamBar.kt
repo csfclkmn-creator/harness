@@ -58,9 +58,14 @@ fun TeamBar(
     onPanel: () -> Unit,
     onStop: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The lead's chat is in Plan mode: the team does not work then, and the bar says so. */
+    planMode: Boolean = false,
 ) {
     val dark = isSystemInDarkTheme()
-    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth()) {
+    if (planMode && inMember == null) Text("The team works only in Act mode. Switch to Act and the leader can hand work to the members.",
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             ShapeGlyph(team.structure, Modifier.size(width = 30.dp, height = 24.dp))
@@ -74,6 +79,7 @@ fun TeamBar(
         IconButton(onClick = onPanel, modifier = Modifier.size(28.dp).border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
             Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Team", modifier = Modifier.size(18.dp))
         }
+    }
     }
 }
 

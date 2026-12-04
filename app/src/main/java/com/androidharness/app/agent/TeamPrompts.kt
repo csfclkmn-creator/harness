@@ -83,7 +83,7 @@ object TeamPrompts {
             else ". Hand work to them with the team tool (to, message): each is an agent of its own that remembers what it did here before, so say only what is new. ")
         b.append(when (t.workspace) {
             TeamConfig.LOOK -> "Members only look things up and report: you make every change yourself. "
-            TeamConfig.SEP -> "Each member works in a folder of its own, team/<its name> inside this chat's folder, and cannot see the rest of it: give each what it needs and bring the results together. "
+            TeamConfig.SEP -> "Each member works in a folder of its own inside this chat's folder (" + t.members.joinToString("; ") { "${it.name}: team/${folderName(it)}" } + "), and cannot see the rest of it: give each what it needs and bring the results together. "
             else -> "Members work like you, in this chat's folder, on the same files: give them parts that don't clash. "
         })
         if (t.handoff.isNotBlank()) b.append("Hand-off: ").append(clip(t.handoff, 400)).append(". ")

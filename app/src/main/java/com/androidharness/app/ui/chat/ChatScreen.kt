@@ -3041,6 +3041,7 @@ private fun ChatScreenContent(
                                     } else if (id != null) viewModel.openTeamMemberChat(id) { chat -> onNavigateToSession(chat) }
                                 },
                                 onPanel = { teamPanel = true },
+                                planMode = state.mode == AgentMode.PLAN,
                                 onStop = if (state.conversation.teamMember == null && barStates.any { (k, v) -> k != com.androidharness.app.agent.TeamPrompts.LEADER && v == "Working" })
                                     viewModel::stopTeam else null,
                             )

@@ -73,7 +73,7 @@ data class TeamConfig(
         fun preset(structure: String, others: List<Pair<String, String>> = emptyList()): TeamConfig {
             val who = when (structure) {
                 CHECK -> listOf("Doer" to "Do the work asked of you.", "Checker" to "Review the doer's work and list what is wrong or missing.")
-                DOERS -> listOf("Doer 1" to "Do the part you are given.", "Doer 2" to "Do the part you are given.")
+                DOERS -> listOf("Doer 1" to "Its own part of the task.", "Doer 2" to "Its own part of the task.")
                 PIPE -> listOf("Planner" to "Make a short plan for the task.", "Builder" to "Carry out the plan.",
                     "Checker" to "Check the result against the task.")
                 else -> listOf("Worker 1" to "Do the part you are given.", "Worker 2" to "Do the part you are given.")

@@ -175,7 +175,8 @@ private fun nextName(t: TeamConfig): String {
     val base = when (t.structure) {
         TeamConfig.PIPE -> "Step"
         TeamConfig.DOERS -> "Doer"
-        TeamConfig.CHECK -> "Checker"
+        // Doer and checker alternate, as in buddy-android's Team.nextName.
+        TeamConfig.CHECK -> if (t.members.size % 2 == 1) "Checker" else "Doer"
         else -> "Worker"
     }
     var n = t.members.size + 1
