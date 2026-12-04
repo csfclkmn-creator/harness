@@ -61,7 +61,7 @@ object TeamPrompts {
 
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
 
-    fun brief(t: TeamConfig, small: Boolean = false): String {
+    fun brief(t: TeamConfig, small: Boolean = false, agentOf: (TeamMember) -> String = { it.model }): String {
         val b = StringBuilder("[This chat has a team that you lead. ")
         b.append(when (t.structure) {
             TeamConfig.LEAD -> "Leader + workers: split a task into parts, give each worker its part (several at once in one team call), check their work and put it together."
@@ -73,7 +73,7 @@ object TeamPrompts {
         if (t.members.isEmpty()) b.append("none yet")
         t.members.forEachIndexed { i, m ->
             b.append(if (i > 0) "; " else "").append(i + 1).append(". ").append(m.name)
-            if (m.model.isNotBlank()) b.append(" (").append(m.model).append(")")
+            agentOf(m).takeIf { it.isNotBlank() }?.let { b.append(" (").append(it).append(")") }
             if (m.goal.isNotBlank()) b.append(": ").append(clip(m.goal, 300))
         }
         // A small model reads "ask the doer" as the question tool (a card for the user), or names nobody (buddy-android, measured there).

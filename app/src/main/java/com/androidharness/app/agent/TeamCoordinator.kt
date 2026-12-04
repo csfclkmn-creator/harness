@@ -239,7 +239,15 @@ class TeamCoordinator(
             return TeamPrompts.memberPrompt(t, t.member(memberId) ?: return "")
         }
         val t = conversation.team ?: return ""
-        return TeamPrompts.brief(t, small = isSmall(sessionId)) + digest(sessionId, t)
+        // Each member as buddy's Member.on(): its agent, with its model when one is set ("Name · model"). Blank agent = the chat's own.
+        val names = providers.providers.first().associate { it.id to it.name }
+        val own = leadSettings[sessionId]?.provider
+        val agentOf = { m: TeamMember ->
+            val agent = if (m.providerId.isBlank()) own?.name.orEmpty() else names[m.providerId] ?: m.providerId
+            val model = m.model.ifBlank { if (m.providerId.isBlank() || m.providerId == own?.id) own?.model.orEmpty() else "" }
+            listOf(agent, model).filter { it.isNotBlank() }.joinToString(" · ")
+        }
+        return TeamPrompts.brief(t, small = isSmall(sessionId), agentOf = agentOf) + digest(sessionId, t)
     }
 
     /**
