@@ -492,6 +492,14 @@ class TeamCoordinator(
         } }
         val wasDirect = direct.remove(chat)
         if (!wasDirect && chat !in awaited && (heard[chat] ?: -1) < size) unheard.getOrPut(leadId) { ConcurrentHashMap.newKeySet<String>() }.add(chat)
+        // The user wrote to this member directly and may be elsewhere: tell them it finished.
+        if (wasDirect && !live.cancelled && settings.settings.first().subagentCompletionNotifications) {
+            runCatching {
+                com.androidharness.app.RuntimeNotifier.notifyResult(com.androidharness.app.RunResultNotification(
+                    sessionId = leadId, title = sessions.session(leadId)?.title ?: "Chat", ok = live.error == null,
+                    summary = "${m.name}: ${TeamPrompts.clip((text ?: said ?: "finished").replace('\n', ' '), 120)}"))
+            }
+        }
         afterMember(leadId)
     }
 
