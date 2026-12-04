@@ -875,6 +875,8 @@ class AgentEngine(
             executeCalls(calls, results, deterministicFailures, effectiveMode, sessionAllowedTools, execWorkspace,
                 sessionId, turnId, mode, requestOptions, config, apiKey, roundRegistry, resolveSubagentModel, subagentRuns,
                 emit = { emit(it) },
+                // Only a leader + workers or doers team hands work out in parallel; a pipeline and a doer + checker stay in order.
+                teamParallel = conversation.team?.structure.let { it == com.androidharness.app.data.TeamConfig.LEAD || it == com.androidharness.app.data.TeamConfig.DOERS },
                 // Side questions see each finished result while the rest still run.
                 publishResults = { publishSide(working + calls.mapNotNull { call -> results[call.id]?.let { toolMessage(call, it) } }) },
             )
@@ -1159,6 +1161,7 @@ class AgentEngine(
         subagentRuns: SubagentRuns?,
         emit: suspend (AgentEvent) -> Unit,
         publishResults: () -> Unit,
+        teamParallel: Boolean = false,
     ) {
         var ordinaryIndex = 0
         while (ordinaryIndex < calls.size) {
@@ -1195,9 +1198,9 @@ class AgentEngine(
                     }.awaitAll().forEach { (id, result) -> results[id] = result }
                 }
                 publishResults()
-            } else if (parallelSafeReadOnly(first, roundRegistry)) {
+            } else if (parallelSafeReadOnly(first, roundRegistry, teamParallel)) {
                 val group = mutableListOf<ToolCallData>()
-                while (ordinaryIndex < calls.size && calls[ordinaryIndex].name != "task" && parallelSafeReadOnly(calls[ordinaryIndex], roundRegistry)) {
+                while (ordinaryIndex < calls.size && calls[ordinaryIndex].name != "task" && parallelSafeReadOnly(calls[ordinaryIndex], roundRegistry, teamParallel)) {
                     group += calls[ordinaryIndex++]
                 }
                 group.forEach { emit(AgentEvent.ToolStarted(it)) }
@@ -1406,11 +1409,12 @@ class AgentEngine(
     private fun parallelSafeReadOnly(
         call: ToolCallData,
         registry: com.androidharness.app.tools.ToolRegistry,
+        teamParallel: Boolean = false,
     ): Boolean {
         val tool = registry.get(call.name) ?: return false
         if (!tool.isReadOnly) return false
         // Team calls that only hand work to named members start them at once; add, stop and plain waits keep their order.
-        if (call.name == "team") return runCatching {
+        if (call.name == "team") return teamParallel && runCatching {
             val o = Json.parseToJsonElement(call.argumentsJson) as kotlinx.serialization.json.JsonObject
             o["add"] == null && o["stop"] == null && o["to"] != null && o["message"] != null
         }.getOrDefault(false)

@@ -60,6 +60,7 @@ class TeamCoordinator(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val edits = Mutex()
     private val leadSettings = ConcurrentHashMap<String, TeamRunSettings>()
+    private val memberLocks = ConcurrentHashMap<String, Mutex>() // "lead/member" -> start lock
     private val memberChats = ConcurrentHashMap<String, String>() // "lead/member" -> chat id
     private val watchers = ConcurrentHashMap<String, Job>() // member chat id -> watcher
     private val carried = ConcurrentHashMap<String, Int>()
@@ -435,28 +436,30 @@ class TeamCoordinator(
         return report(leadId, working)
     }
 
-    private suspend fun start(leadId: String, t: TeamConfig, m: TeamMember, message: String): Pending {
-        val run = leadSettings[leadId] ?: error("The team can only work while its chat is running.")
-        val chat = ensureChat(leadId, m)
-        // Never cut off a member that is still on an earlier message: let it finish first.
-        var waited = 0L
-        while (isBusy(chat)) {
-            if (waited >= BUSY_WAIT_MS) {
-                say(leadId, m, "is still working on an earlier message after ${BUSY_WAIT_MS / 60_000} minutes, so the new message was not sent.")
-                error("${m.name} is still working on an earlier message after ${BUSY_WAIT_MS / 60_000} minutes, so nothing was sent. " +
-                    "Stop it with team (stop) or try again later.")
+    private suspend fun start(leadId: String, t: TeamConfig, m: TeamMember, message: String): Pending =
+        // One start at a time per member: two team calls naming the same member in one round must not both start it.
+        memberLocks.getOrPut("$leadId/${m.id}") { Mutex() }.withLock {
+            val run = leadSettings[leadId] ?: error("The team can only work while its chat is running.")
+            val chat = ensureChat(leadId, m)
+            // Never cut off a member that is still on an earlier message: let it finish first.
+            var waited = 0L
+            while (isBusy(chat)) {
+                if (waited >= BUSY_WAIT_MS) {
+                    say(leadId, m, "is still working on an earlier message after ${BUSY_WAIT_MS / 60_000} minutes, so the new message was not sent.")
+                    error("${m.name} is still working on an earlier message after ${BUSY_WAIT_MS / 60_000} minutes, so nothing was sent. " +
+                        "Stop it with team (stop) or try again later.")
+                }
+                delay(300); waited += 300
             }
-            delay(300); waited += 300
+            val (provider, key) = resolve(run, m)
+            placeMember(leadId, t, m, chat)
+            val before = sessions.messages(chat).size
+            awaited += chat
+            try {
+                launchMember(leadId, m, chat, before, TeamPrompts.FROM_LEAD + carried(leadId, t, m, message), provider, key, run)
+            } catch (e: Exception) { awaited -= chat; throw e }
+            Pending(chat, before)
         }
-        val (provider, key) = resolve(run, m)
-        placeMember(leadId, t, m, chat)
-        val before = sessions.messages(chat).size
-        awaited += chat
-        try {
-            launchMember(leadId, m, chat, before, TeamPrompts.FROM_LEAD + carried(leadId, t, m, message), provider, key, run)
-        } catch (e: Exception) { awaited -= chat; throw e }
-        return Pending(chat, before)
-    }
 
     private suspend fun launchMember(leadId: String, m: TeamMember, chat: String, before: Int, text: String,
         provider: ProviderConfig, key: String, run: TeamRunSettings, images: List<com.androidharness.app.core.ImageRef> = emptyList()) {
