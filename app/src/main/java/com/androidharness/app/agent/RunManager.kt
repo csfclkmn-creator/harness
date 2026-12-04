@@ -1027,11 +1027,20 @@ class RunManager(
             }
             is AgentEvent.ApprovalNeeded -> live.update { it.copy(pendingApproval = event.request) }
             is AgentEvent.QuestionNeeded -> {
-                live.update { it.copy(pendingQuestion = event.request, questionAutoAt = null) }
-                // Only Code questions continue on their own, and only when there is something to recommend.
-                if (QuestionAutoContinue.answer(event.request) != null &&
-                    !com.androidharness.app.data.ConversationConfig.decode(sessions.session(sessionId)?.conversationJson).isChat)
-                    watchQuestion(sessionId, event.request)
+                // A small leader that "asks" a member in the question tool: it goes to the member, not to the user.
+                val addressed = team.addressed(sessionId, event.request.question)
+                if (addressed != null) {
+                    appScope.launch {
+                        val told = runCatching { team.send(sessionId, listOf(addressed), event.request.question, false) }.getOrElse { it.message ?: "It was not sent." }
+                        event.request.response.complete("That was meant for $addressed, so it was sent to $addressed and not shown to the user. $told")
+                    }
+                } else {
+                    live.update { it.copy(pendingQuestion = event.request, questionAutoAt = null) }
+                    // Only Code questions continue on their own, and only when there is something to recommend.
+                    if (QuestionAutoContinue.answer(event.request) != null &&
+                        !com.androidharness.app.data.ConversationConfig.decode(sessions.session(sessionId)?.conversationJson).isChat)
+                        watchQuestion(sessionId, event.request)
+                }
             }
             is AgentEvent.EnvironmentNeeded -> live.update { it.copy(pendingEnvironment = event.request) }
 

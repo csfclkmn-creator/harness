@@ -16,7 +16,13 @@ data class TeamConfig(
 ) {
     fun member(id: String) = members.firstOrNull { it.id == id }
 
-    fun byName(name: String) = members.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) || it.id == name.trim() }
+    fun byName(name: String): TeamMember? {
+        val said = name.trim()
+        members.firstOrNull { it.name.equals(said, ignoreCase = true) || it.id == said }?.let { return it }
+        // A small model copies the brief's whole entry: "Doer (OpenCode · Gemma 4 E2B)".
+        val par = said.indexOf(" (")
+        return if (par > 0) members.firstOrNull { it.name.equals(said.substring(0, par).trim(), ignoreCase = true) } else null
+    }
 
     fun nextId(): String = "m" + ((members.mapNotNull { it.id.removePrefix("m").toIntOrNull() }.maxOrNull() ?: 0) + 1)
 

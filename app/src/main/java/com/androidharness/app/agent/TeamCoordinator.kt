@@ -239,7 +239,7 @@ class TeamCoordinator(
             return TeamPrompts.memberPrompt(t, t.member(memberId) ?: return "")
         }
         val t = conversation.team ?: return ""
-        return TeamPrompts.brief(t) + digest(sessionId, t)
+        return TeamPrompts.brief(t, small = isSmall(sessionId)) + digest(sessionId, t)
     }
 
     /**
@@ -279,6 +279,36 @@ class TeamCoordinator(
     }
 
     private fun isBusy(chat: String) = runs.isRunning(chat)
+
+    /** A leader running on a model on this phone: small models get the wording and hand-over help that worked for them in buddy-android. */
+    private fun isSmall(leadId: String) = leadSettings[leadId]?.provider?.id?.let(com.androidharness.app.local.LocalModelCatalog::isLocal) == true
+
+    /** The member a small leader's question for the user is really meant for: one that starts with the member's name and a comma or colon. */
+    suspend fun addressed(leadId: String, question: String): String? {
+        if (!isSmall(leadId)) return null
+        val q = question.trim().lowercase()
+        return team(leadId)?.members?.firstOrNull { m ->
+            val n = m.name.trim().lowercase()
+            n.isNotEmpty() && (q.startsWith("$n,") || q.startsWith("$n:"))
+        }?.name
+    }
+
+    /**
+     * What a member is told by a small leader: its message, then the user's own words and, for a checker, the doer's latest answer.
+     * Small models passed on their own answer instead of the task, or the task without its rules. Others: as said.
+     */
+    private suspend fun carried(leadId: String, t: TeamConfig, m: TeamMember, message: String): String {
+        if (!isSmall(leadId)) return message
+        val b = StringBuilder(message)
+        val asked = sessions.messages(leadId).lastOrNull { it.role == Role.USER && it.text.isNotBlank() }?.text?.trim().orEmpty()
+        if (asked.isNotEmpty() && !message.contains(asked)) b.append("\n\nThe user's own words, as they wrote them:\n").append(TeamPrompts.clip(asked, 3000))
+        val doer = t.members.firstOrNull()
+        if (t.structure == TeamConfig.CHECK && doer != null && doer.id != m.id) {
+            val said = memberChat(leadId, doer.id)?.let { chat -> answerText(chat, 0) }.orEmpty()
+            if (said.isNotEmpty() && !message.contains(said)) b.append("\n\n").append(doer.name).append("'s latest answer, to review:\n").append(TeamPrompts.clip(said, 3000))
+        }
+        return b.toString()
+    }
 
     /** What each member and the leader (key [TeamPrompts.LEADER]) is doing now: Working, Waiting for an approval, Ready or Not started. */
     fun statusFlow(leadId: String): kotlinx.coroutines.flow.Flow<Map<String, String>> = kotlinx.coroutines.flow.flow {
@@ -414,7 +444,7 @@ class TeamCoordinator(
         val before = sessions.messages(chat).size
         awaited += chat
         try {
-            launchMember(leadId, m, chat, before, TeamPrompts.FROM_LEAD + message, provider, key, run)
+            launchMember(leadId, m, chat, before, TeamPrompts.FROM_LEAD + carried(leadId, t, m, message), provider, key, run)
         } catch (e: Exception) { awaited -= chat; throw e }
         return Pending(chat, before)
     }

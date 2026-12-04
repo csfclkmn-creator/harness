@@ -61,7 +61,7 @@ object TeamPrompts {
 
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
 
-    fun brief(t: TeamConfig): String {
+    fun brief(t: TeamConfig, small: Boolean = false): String {
         val b = StringBuilder("[This chat has a team that you lead. ")
         b.append(when (t.structure) {
             TeamConfig.LEAD -> "Leader + workers: split a task into parts, give each worker its part (several at once in one team call), check their work and put it together."
@@ -76,7 +76,11 @@ object TeamPrompts {
             if (m.model.isNotBlank()) b.append(" (").append(m.model).append(")")
             if (m.goal.isNotBlank()) b.append(": ").append(clip(m.goal, 300))
         }
-        b.append(". Hand work to them with the team tool (to, message): each is an agent of its own that remembers what it did here before, so say only what is new. ")
+        // A small model reads "ask the doer" as the question tool (a card for the user), or names nobody (buddy-android, measured there).
+        b.append(if (small) ". Hand work to them with the team tool (to, message); when the user says to ask or tell a member something, " +
+            "that is the team tool too, to that member only (the question tool only shows a question to the user): " +
+            "each is an agent of its own that remembers what it did here before, so say only what is new. "
+            else ". Hand work to them with the team tool (to, message): each is an agent of its own that remembers what it did here before, so say only what is new. ")
         b.append(when (t.workspace) {
             TeamConfig.LOOK -> "Members only look things up and report: you make every change yourself. "
             TeamConfig.SEP -> "Each member works in a folder of its own, team/<its name> inside this chat's folder, and cannot see the rest of it: give each what it needs and bring the results together. "
