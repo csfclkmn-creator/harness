@@ -176,4 +176,5 @@
     <string name="storage_role_cache_model_catalog_note">models.dev இலிருந்து மாதிரிப் பெயர்கள், வரம்புகள் மற்றும் விலைகள். தேவைப்படும்போது மீண்டும் பதிவிறக்கும்.</string>
     <string name="storage_role_cache_other">மற்ற செயலி தற்காலிகச் சேமிப்பு</string>
     <string name="storage_role_cache_other_note">Android செயலி அழிக்க அனுமதிக்கும் வேறு எதுவும்</string>
+    <string name="storage_role_team">குழு மற்றும் உதவியாளர்கள்</string>
 </resources>

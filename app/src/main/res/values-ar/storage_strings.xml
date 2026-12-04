@@ -188,4 +188,5 @@
     <string name="storage_role_cache_model_catalog_note">أسماء النماذج وحدودها وأسعارها من models.dev. يُنزّل مرة أخرى عند الحاجة.</string>
     <string name="storage_role_cache_other">ذاكرة تطبيق أخرى مؤقتة</string>
     <string name="storage_role_cache_other_note">أي شيء آخر يسمح Android للتطبيق بمسحه</string>
+    <string name="storage_role_team">الفريق والمساعدون</string>
 </resources>

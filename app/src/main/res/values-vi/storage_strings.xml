@@ -173,4 +173,5 @@
     <string name="storage_role_cache_model_catalog_note">Tên, giới hạn và giá mô hình từ models.dev. Sẽ tải lại khi cần.</string>
     <string name="storage_role_cache_other">Bộ nhớ đệm ứng dụng khác</string>
     <string name="storage_role_cache_other_note">Mọi thứ khác Android cho phép ứng dụng xóa</string>
+    <string name="storage_role_team">Nhóm và trợ thủ</string>
 </resources>

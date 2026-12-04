@@ -176,4 +176,5 @@
     <string name="storage_role_cache_model_catalog_note">models.dev වෙතින් ආකෘති නම්, සීමා සහ මිල. අවශ්‍ය විට නැවත බාගත වේ.</string>
     <string name="storage_role_cache_other">අනෙකුත් යෙදුම් හැඹිලිය</string>
     <string name="storage_role_cache_other_note">Android යෙදුමට ඉවත් කිරීමට ඉඩ දෙන අනෙක් සියල්ල</string>
+    <string name="storage_role_team">කණ්ඩායම සහ සහායකයින්</string>
 </resources>

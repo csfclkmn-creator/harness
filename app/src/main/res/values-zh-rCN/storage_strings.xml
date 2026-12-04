@@ -173,4 +173,5 @@
     <string name="storage_role_cache_model_catalog_note">来自 models.dev 的模型名称、限制和价格。需要时会重新下载。</string>
     <string name="storage_role_cache_other">其他应用缓存</string>
     <string name="storage_role_cache_other_note">Android 允许应用清除的其他内容</string>
+    <string name="storage_role_team">团队和助手</string>
 </resources>

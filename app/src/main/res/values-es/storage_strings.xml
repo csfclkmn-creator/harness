@@ -176,4 +176,5 @@
     <string name="storage_role_cache_model_catalog_note">Nombres, límites y precios de modelos de models.dev. Se vuelve a descargar cuando es necesario.</string>
     <string name="storage_role_cache_other">Otra caché de la app</string>
     <string name="storage_role_cache_other_note">Todo lo demás que Android permite borrar a la app</string>
+    <string name="storage_role_team">Equipo y ayudantes</string>
 </resources>

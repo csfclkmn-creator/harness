@@ -176,4 +176,5 @@
     <string name="storage_role_cache_model_catalog_note">Mga pangalan, limit at presyo ng modelo mula sa models.dev. Nagda-download muli kapag kailangan.</string>
     <string name="storage_role_cache_other">Iba pang cache ng app</string>
     <string name="storage_role_cache_other_note">Anumang iba pang pinapayagan ng Android na burahin ng app</string>
+    <string name="storage_role_team">Team at mga katulong</string>
 </resources>

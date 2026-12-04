@@ -173,4 +173,5 @@
     <string name="storage_role_cache_model_catalog_note">models.dev의 모델 이름, 한도 및 가격. 필요할 때 다시 다운로드합니다.</string>
     <string name="storage_role_cache_other">기타 앱 캐시</string>
     <string name="storage_role_cache_other_note">Android가 앱에 지우도록 허용하는 기타 항목</string>
+    <string name="storage_role_team">팀과 도우미</string>
 </resources>

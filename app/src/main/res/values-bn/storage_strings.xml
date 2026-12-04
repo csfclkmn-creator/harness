@@ -176,4 +176,5 @@
     <string name="storage_role_cache_model_catalog_note">models.dev থেকে মডেলের নাম, সীমা ও দাম। প্রয়োজন হলে আবার ডাউনলোড হয়।</string>
     <string name="storage_role_cache_other">অন্যান্য অ্যাপ ক্যাশ</string>
     <string name="storage_role_cache_other_note">Android অ্যাপকে মুছতে দেওয়া অন্য সবকিছু</string>
+    <string name="storage_role_team">টিম এবং সহায়ক</string>
 </resources>

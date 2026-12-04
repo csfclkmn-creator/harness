@@ -173,4 +173,5 @@
     <string name="storage_role_cache_model_catalog_note">models.dev からのモデル名、上限、価格。必要に応じて再ダウンロードされます。</string>
     <string name="storage_role_cache_other">その他のアプリキャッシュ</string>
     <string name="storage_role_cache_other_note">Android がアプリに消去を許可するその他すべて</string>
+    <string name="storage_role_team">チームとヘルパー</string>
 </resources>

@@ -268,16 +268,21 @@ internal class StorageScanner(
         val seen = mutableMapOf<Path, StorageItem>()
         val ordered = l.workspaces.sortedByDescending { it.root?.let(::n)?.nameCount ?: 0 }
         val planned = mutableMapOf<String, Task>()
+        // Team members work in team/<name> inside the chat's workspace: those folders are counted once, as "Team and helpers".
+        val teamRoots = ordered.mapNotNull { w -> w.root?.takeIf { w.gap == null && isTeamFolder(it, ordered) } }.distinctBy { n(it) }
+        val teamItem = StorageItem(StorageRole.TEAM_AND_HELPERS, "team", path = teamRoots.firstOrNull()?.parent)
         ordered.forEach { w ->
             val root = w.root
             val base = StorageItem(StorageRole.WORKSPACE, w.id, w.name, root?.path)
             planned[w.id] = when {
                 w.gap != null || root == null -> Task(base.copy(gap = w.gap ?: StorageGap.SCAN_ERROR), fixed = true)
+                teamRoots.any { n(it) == n(root) } -> Task(base.copy(gap = StorageGap.SAME_FOLDER, countedIn = teamItem.id), fixed = true)
                 seen[n(root)] != null -> Task(base.copy(gap = StorageGap.SAME_FOLDER, countedIn = seen.getValue(n(root)).id), fixed = true)
                 else -> Task(base, listOf(root), optional = false).also { seen[n(root)] = base }
             }
         }
         // Keep the user's workspace order in the list, but measure in nesting order.
+        if (teamRoots.isNotEmpty()) tasks += Task(teamItem, teamRoots, optional = false)
         tasks += ordered.mapNotNull { planned[it.id] }
         add(StorageRole.OTHER_REPOSITORIES, l.repositoriesRoot)
 
@@ -306,6 +311,13 @@ internal class StorageScanner(
         // Whatever is left in the cache and data folders.
         addGroup(StorageRole.CACHE_APP_OTHER, listOf(l.cacheDir, l.externalCacheDir, l.codeCacheDir), key = l.cacheDir.path)
         addGroup(StorageRole.OTHER_APP_DATA, listOf(l.dataDir, l.externalFilesDir), key = l.dataDir.path)
+    }
+
+    /** A workspace folder that is team/<name> inside another workspace: where a team member of that chat works. */
+    private fun isTeamFolder(root: File, all: List<StorageWorkspaceEntry>): Boolean {
+        val team = root.parentFile ?: return false
+        val chatRoot = team.parentFile ?: return false
+        return team.name == "team" && all.any { o -> o.root?.let { r -> n(r) == n(chatRoot) } == true }
     }
 
     private fun sitePackages(linux: StorageLinuxLayout): List<File> =

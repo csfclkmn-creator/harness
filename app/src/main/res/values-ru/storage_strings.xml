@@ -182,4 +182,5 @@
     <string name="storage_role_cache_model_catalog_note">Названия моделей, лимиты и цены с models.dev. Загружается снова при необходимости.</string>
     <string name="storage_role_cache_other">Другой кэш приложения</string>
     <string name="storage_role_cache_other_note">Всё остальное, что Android позволяет очистить приложению</string>
+    <string name="storage_role_team">Команда и помощники</string>
 </resources>

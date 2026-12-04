@@ -99,7 +99,7 @@ internal object CleanupPlanner {
     fun keep(role: StorageRole): KeepReason? = when (role) {
         StorageRole.ROUTER -> KeepReason.ROUTER
         StorageRole.APP_PACKAGE, StorageRole.SKILL_BUNDLED -> KeepReason.APP_PACKAGE
-        StorageRole.WORKSPACE, StorageRole.OTHER_REPOSITORIES, StorageRole.SKILL_PROJECT -> KeepReason.PROJECT_FILES
+        StorageRole.WORKSPACE, StorageRole.OTHER_REPOSITORIES, StorageRole.SKILL_PROJECT, StorageRole.TEAM_AND_HELPERS -> KeepReason.PROJECT_FILES
         StorageRole.UNDO_CHECKPOINTS, StorageRole.FILE_HISTORY, StorageRole.EDITOR_DRAFTS -> KeepReason.UNDO_HISTORY
         StorageRole.LINUX_SHARED_FILES, StorageRole.CODEGRAPH_RUNTIME, StorageRole.LINUX_HOME, StorageRole.LINUX_OTHER,
         StorageRole.PACKAGE_RECORDS, StorageRole.LINUX_STAGING, StorageRole.SHELL_TIER_COPY -> KeepReason.LINUX_CORE

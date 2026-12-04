@@ -179,4 +179,5 @@
     <string name="storage_role_cache_model_catalog_note">"Noms, limites et prix des modèles depuis models.dev. Téléchargé de nouveau si nécessaire."</string>
     <string name="storage_role_cache_other">"Autre cache de l\'application"</string>
     <string name="storage_role_cache_other_note">"Tout ce qu\'Android permet à l\'application de nettoyer"</string>
+    <string name="storage_role_team">Équipe et assistants</string>
 </resources>

@@ -173,4 +173,5 @@
     <string name="storage_role_cache_model_catalog_note">"ชื่อ ขีดจำกัด และราคาของโมเดลจาก models.dev ดาวน์โหลดใหม่เมื่อจำเป็น"</string>
     <string name="storage_role_cache_other">"แคชแอปอื่นๆ"</string>
     <string name="storage_role_cache_other_note">"ทุกสิ่งอื่นที่ Android อนุญาตให้แอปล้างได้"</string>
+    <string name="storage_role_team">ทีมและผู้ช่วย</string>
 </resources>

@@ -36,6 +36,7 @@ private fun roleText(role: StorageRole): Pair<Int?, Int> = when (role) {
     SKILL_BUNDLED -> null to R.string.storage_role_skill_bundled_note
     WORKSPACE -> null to R.string.storage_role_workspace_note
     OTHER_REPOSITORIES -> R.string.storage_role_other_repos to R.string.storage_role_other_repos_note
+    TEAM_AND_HELPERS -> R.string.storage_role_team to R.string.storage_role_workspace_note
     LINUX_PACKAGE -> null to R.string.storage_role_linux_package_note
     LINUX_UNTRACKED_PACKAGE -> null to R.string.storage_role_linux_untracked_note
     LINUX_SHARED_FILES -> R.string.storage_role_linux_shared to R.string.storage_role_linux_shared_note

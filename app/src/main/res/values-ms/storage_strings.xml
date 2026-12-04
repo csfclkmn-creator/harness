@@ -173,4 +173,5 @@
     <string name="storage_role_cache_model_catalog_note">Nama, had dan harga model daripada models.dev. Dimuat turun semula apabila perlu.</string>
     <string name="storage_role_cache_other">Cache aplikasi lain</string>
     <string name="storage_role_cache_other_note">Apa-apa lagi yang Android benarkan aplikasi kosongkan</string>
+    <string name="storage_role_team">Pasukan dan pembantu</string>
 </resources>

@@ -33,6 +33,8 @@ enum class StorageRole(val category: StorageCategory, val named: Boolean = false
 
     WORKSPACE(StorageCategory.WORKSPACES, named = true),
     OTHER_REPOSITORIES(StorageCategory.WORKSPACES),
+    /** The folders a chat's team members work in (team/<name> inside the chat's workspace), counted once as one row. */
+    TEAM_AND_HELPERS(StorageCategory.WORKSPACES),
 
     LINUX_PACKAGE(StorageCategory.LINUX_PACKAGES, named = true),
     LINUX_UNTRACKED_PACKAGE(StorageCategory.LINUX_PACKAGES, named = true),
