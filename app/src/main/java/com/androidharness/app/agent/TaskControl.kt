@@ -189,3 +189,8 @@ class RecoveryLedger(messages: List<ChatMessage>) : AbstractCoroutineContextElem
     private fun signature(call: com.androidharness.app.core.ToolCallData): String =
         call.name + ":" + runCatching { Json.parseToJsonElement(call.argumentsJson).toString() }.getOrDefault(call.argumentsJson)
 }
+
+/** Present in the run of a look-only team member: no tool that changes anything may run in it. */
+object TeamLook : AbstractCoroutineContextElement(TeamLookKey)
+
+object TeamLookKey : kotlin.coroutines.CoroutineContext.Key<TeamLook>

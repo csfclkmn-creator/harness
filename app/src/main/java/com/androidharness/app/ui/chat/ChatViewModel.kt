@@ -216,6 +216,10 @@ data class ChatUiState(
     val goalSheetDraft: String? = null,
     /** True while the team sheet is open. */
     val teamSheetOpen: Boolean = false,
+    /** A team the lead proposed (team_start), filled into the team sheet. */
+    val teamProposal: com.androidharness.app.data.TeamConfig? = null,
+    /** Agents a team member can run on, loaded when the team sheet opens. */
+    val teamChoices: List<com.androidharness.app.agent.TeamAgentChoice> = emptyList(),
     /** Workspace .harness/mcp.json server names awaiting user approval before a run. */
     val pendingWorkspaceMcp: List<com.androidharness.app.tools.mcp.TrustPrompt>? = null,
     /** Fetched model catalogs per provider id. */
@@ -589,6 +593,16 @@ class ChatViewModel(
                 } else {
                     _state.update { it.copy(messages = msgs, isLoadingMessages = false,
                         hasOlderMessages = window.hasOlder, isLoadingOlderMessages = false) }
+                }
+            }
+        }
+
+        // A team the lead proposes opens the team sheet with it filled in.
+        viewModelScope.launch {
+            c.runManager.team.proposals.collect { proposal ->
+                if (proposal.leadId == sessionId) {
+                    val choices = runCatching { c.runManager.team.choices() }.getOrDefault(emptyList())
+                    _state.update { it.copy(teamSheetOpen = true, teamProposal = proposal.team, teamChoices = choices) }
                 }
             }
         }
@@ -1055,14 +1069,22 @@ class ChatViewModel(
     fun openGoalSheet(draft: String = "") = _state.update { it.copy(goalSheetDraft = draft) }
 
     fun openTeamSheet() {
-        if (_state.value.sessionId == null) _state.update { it.copy(error = "Send a first message, then set up this chat's team.") }
-        else _state.update { it.copy(teamSheetOpen = true) }
+        viewModelScope.launch {
+            val choices = runCatching { c.runManager.team.choices() }.getOrDefault(emptyList())
+            _state.update { it.copy(teamSheetOpen = true, teamChoices = choices) }
+        }
     }
 
-    fun dismissTeamSheet() = _state.update { it.copy(teamSheetOpen = false) }
+    fun dismissTeamSheet() = _state.update { it.copy(teamSheetOpen = false, teamProposal = null) }
 
+    /** Saves the team. Before the chat's first message the team rides in the new chat's settings. */
     fun saveTeam(team: com.androidharness.app.data.TeamConfig?) {
-        val sid = _state.value.sessionId ?: return
+        val sid = _state.value.sessionId
+        if (sid == null) {
+            _state.update { it.copy(conversation = it.conversation.copy(team = team,
+                lastTeam = if (team == null) it.conversation.team ?: it.conversation.lastTeam else it.conversation.lastTeam)) }
+            return
+        }
         viewModelScope.launch {
             try { c.runManager.team.saveDraft(sid, team) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }

@@ -958,7 +958,10 @@ private fun ChatScreenContent(
     }
     if (state.teamSheetOpen) {
         com.androidharness.app.ui.chat.components.TeamSheet(
-            team = state.conversation.team,
+            team = state.teamProposal ?: state.conversation.team,
+            saved = state.conversation.lastTeam,
+            choices = state.teamChoices,
+            leadProviderId = state.activeProvider?.id,
             onSave = viewModel::saveTeam,
             onOpenMember = { id -> viewModel.openTeamMemberChat(id) { chat -> viewModel.dismissTeamSheet(); onNavigateToSession(chat) } },
             onDismiss = viewModel::dismissTeamSheet,
@@ -2565,6 +2568,10 @@ private fun ChatScreenContent(
                                                     m.text.startsWith(com.androidharness.app.agent.ContextHygiene.COMPACTION_NOTICE_PREFIX))
                                             }?.id == message.id,
                                             busy = state.busy, onRetry = { viewModel.send("/compact") })
+                                    }
+                                } else if (message.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX)) {
+                                    indexedItem(key = "message-$messageKey-team", contentType = ChatListContentType.System) {
+                                        com.androidharness.app.ui.chat.components.TeamNoteCard(message.text)
                                     }
                                 } else if (message.text.startsWith(com.androidharness.app.agent.ContextHygiene.COMPACTION_NOTICE_PREFIX)) {
                                     indexedItem(key = "message-$messageKey-system", contentType = ChatListContentType.System) {

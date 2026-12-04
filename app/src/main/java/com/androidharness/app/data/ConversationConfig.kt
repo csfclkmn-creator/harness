@@ -39,6 +39,10 @@ data class ConversationConfig(
     val teamLead: String? = null,
     /** Set on a team member's own chat: the member's id in the lead's team. */
     val teamMember: String? = null,
+    /** On a member's chat: the team works look-only, so this member may not change anything. */
+    val teamLook: Boolean = false,
+    /** The team this chat had before it was switched off, for "turn the team back on". */
+    val lastTeam: TeamConfig? = null,
 ) {
     val isChat: Boolean get() = kind == ConversationKind.CHAT
 

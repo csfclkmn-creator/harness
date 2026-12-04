@@ -8,6 +8,15 @@ object TeamPrompts {
     /** Marks a message the team lead sent to a member, so the member's chat shows who wrote it. */
     const val FROM_LEAD = "[From the team lead] "
 
+    /** A note in the lead's chat starts with this, then the member's colour index and name: "[team:2] Name", then its words. */
+    const val NOTE_PREFIX = "[team:"
+
+    /** Told to the lead after the user set up the team it proposed (or switched one on), so it goes on with the task. */
+    const val KICKOFF = "The user set up the team (it is in the brief above) and started it. " +
+        "Carry on now with what they asked for before the setup, with the team: they won't say it again."
+
+    fun note(m: TeamMember, text: String): String = "$NOTE_PREFIX${m.color}] ${m.name}\n$text"
+
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
 
     fun brief(t: TeamConfig): String {
@@ -28,13 +37,13 @@ object TeamPrompts {
         b.append(". Hand work to them with the team tool (to, message): each is an agent of its own that remembers what it did here before, so say only what is new. ")
         b.append(when (t.workspace) {
             TeamConfig.LOOK -> "Members only look things up and report: you make every change yourself. "
-            TeamConfig.SEP -> "Each member works in a folder of its own inside this chat's folder (its report says where): you bring the results together. "
+            TeamConfig.SEP -> "Each member works in a folder of its own, team/<its name> inside this chat's folder, and cannot see the rest of it: give each what it needs and bring the results together. "
             else -> "Members work like you, in this chat's folder, on the same files: give them parts that don't clash. "
         })
         if (t.handoff.isNotBlank()) b.append("Hand-off: ").append(clip(t.handoff, 400)).append(". ")
         if (t.rules.isNotBlank()) b.append("The team's rules (pass them on where they matter): ").append(clip(t.rules, 800)).append(". ")
         b.append("A quick question you can answer yourself needs no member. The user can also write to members directly. " +
-            "For a part no member suits, add a member with the team tool (add); remove the ones you added and no longer need with team_change (remove). " +
+            "For a part no member suits, add a helper with the team tool (add); remove the ones you added and no longer need with team_change (remove). " +
             "When a member's part changes (the user's plans did), rename it to fit and give it its new goal (team_change update: member, name, goal). " +
             "Other changes to the team (team_change) only when the user asks for them.]\n\n")
         return b.toString()
@@ -53,8 +62,8 @@ object TeamPrompts {
             "- You can't ask the user questions: where something is unclear, decide sensibly and say what you assumed.\n" +
             "- You have no phone screen: use the browser tools for anything visual.\n" +
             (if (look) "- Files: read what you need and change nothing.\n"
-            else if (t.workspace == TeamConfig.SEP) "- Files: work only in a folder of your own, team/${folderName(m)} inside the chat's folder (create it first). " +
-                "Read the rest of the chat's folder as needed and leave it as it is. Name in your answer every file you made or changed, with its path.\n"
+            else if (t.workspace == TeamConfig.SEP) "- Files: you work in a folder of your own (where you start); you cannot see the chat's own folder, so the leader gives you what you need. " +
+                "Name in your answer every file you made or changed.\n"
             else "- Files: you work in the chat's own folder, where the others work too: change only what your part is about, and name in your answer every file you made or changed.\n") +
             (if (t.rules.isBlank()) "" else "- The team's rules: ${t.rules}\n") +
             "- Answer shortly, for the one who wrote: what you did or found, what is left, and nothing else.\n\n"

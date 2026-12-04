@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TeamConfig(
     val structure: String = LEAD,
-    val workspace: String = LOOK,
+    val workspace: String = SAME,
     val handoff: String = "",
     val rules: String = "",
     val members: List<TeamMember> = emptyList(),
@@ -31,7 +31,6 @@ data class TeamConfig(
         const val SAME = "same"
         /** Each member works in a folder of its own inside the lead's folder. */
         const val SEP = "sep"
-        const val MAX_MEMBERS = 8
         val structures = listOf(LEAD, CHECK, DOERS, PIPE)
         val workspaces = listOf(LOOK, SAME, SEP)
 
@@ -48,24 +47,34 @@ data class TeamConfig(
             else -> "Look only"
         }
 
+        /** The hand-offs to choose from, per shape; the first is the default. As in buddy-android. */
         fun handoffs(structure: String): List<String> = when (structure) {
-            CHECK -> listOf("The doer's work goes to the checker; the checker's findings go back to the doer until it passes",
-                "The checker reviews once and the lead decides what to fix")
-            DOERS -> listOf("Each doer reports its own part to the lead, which puts them together",
-                "The doers' reports go to the user as they are")
-            PIPE -> listOf("Each member gets the task and the reports of the ones before it; the last one answers",
-                "Each member gets only the previous member's report")
-            else -> listOf("Workers report to the lead, which checks their work and puts it together",
-                "Workers report their results as short as they can; the lead decides what comes next")
+            LEAD -> listOf("Send a part that isn't right back to its worker with notes, up to 3 times",
+                "Fix a part that isn't right yourself", "Stop and tell the user when a part isn't right")
+            CHECK -> listOf("The checker sends work back to the doer up to 3 times",
+                "The checker sends work back until it passes", "The checker sends work back once, then the leader decides")
+            DOERS -> listOf("Where two doers' work clashes, merge it and say what you chose",
+                "Where two doers' work clashes, ask the user which to keep",
+                "Where two doers' work clashes, have the doers sort it out between them")
+            else -> listOf("A step that fails goes back one step, up to 3 times", "A step that fails: stop and tell the user",
+                "A step that fails: go on and note it in the end report")
         }
 
-        fun preset(structure: String): TeamConfig {
-            fun m(i: Int, name: String, goal: String) = TeamMember("m$i", name, goal, color = i - 1)
-            val members = when (structure) {
-                CHECK -> listOf(m(1, "Doer", "Do the work asked of you."), m(2, "Checker", "Review the doer's work and list what is wrong or missing."))
-                DOERS -> listOf(m(1, "Doer 1", "Do the part you are given."), m(2, "Doer 2", "Do the part you are given."))
-                PIPE -> listOf(m(1, "Planner", "Make a short plan for the task."), m(2, "Builder", "Carry out the plan."), m(3, "Checker", "Check the result against the task."))
-                else -> listOf(m(1, "Worker 1", "Do the part you are given."), m(2, "Worker 2", "Do the part you are given."))
+        /**
+         * A shape's members to start from. [others] are the other signed-in agents (provider id, model): the members take
+         * them in turn and the chat's own agent last, so a team shows from the start what it is for. Empty: all follow the chat.
+         */
+        fun preset(structure: String, others: List<Pair<String, String>> = emptyList()): TeamConfig {
+            val who = when (structure) {
+                CHECK -> listOf("Doer" to "Do the work asked of you.", "Checker" to "Review the doer's work and list what is wrong or missing.")
+                DOERS -> listOf("Doer 1" to "Do the part you are given.", "Doer 2" to "Do the part you are given.")
+                PIPE -> listOf("Planner" to "Make a short plan for the task.", "Builder" to "Carry out the plan.",
+                    "Checker" to "Check the result against the task.")
+                else -> listOf("Worker 1" to "Do the part you are given.", "Worker 2" to "Do the part you are given.")
+            }
+            val members = who.mapIndexed { i, (name, goal) ->
+                val pick = others.getOrNull(i % (others.size + 1))
+                TeamMember("m${i + 1}", name, goal, providerId = pick?.first.orEmpty(), model = pick?.second.orEmpty(), color = i)
             }
             return TeamConfig(structure = structure, handoff = handoffs(structure)[0], members = members)
         }
@@ -77,9 +86,9 @@ data class TeamMember(
     val id: String,
     val name: String,
     val goal: String = "",
-    /** Empty follows the lead's provider. */
+    /** The signed-in agent (provider) the member runs on. Empty follows the chat's own. */
     val providerId: String = "",
-    /** Empty follows the lead's model. */
+    /** One of that provider's models. Empty: its default, or the chat's model when the provider is the chat's. */
     val model: String = "",
     val color: Int = 0,
     /** Added by the lead for one part of the work; the lead may remove it again without asking. */

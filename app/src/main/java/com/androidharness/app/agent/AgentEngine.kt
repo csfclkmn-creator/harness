@@ -999,7 +999,7 @@ class AgentEngine(
             .filter { !runContext.denies(it) && com.androidharness.app.config.ConfigToolPolicy.permission(projectConfig, it, effectiveMode) != "deny" }, settings)
         val searchConfiguration = (roundRegistry.get("web_search") as? com.androidharness.app.tools.WebSearchTool)?.configurationNote()
         val tools = if (!agentContextEnabled) emptyList() else roundRegistry.schemas(
-            readOnlyOnly = mode == AgentMode.PLAN,
+            readOnlyOnly = mode == AgentMode.PLAN || conversation.teamLook,
             context = ToolContext(execWorkspace, sandboxOff, sessionId, configuration = projectConfig, skills = runContext.skills),
         )
         val environment = if (agentContextEnabled)
@@ -1622,6 +1622,10 @@ class AgentEngine(
             imageInputAllowed = requestOptions.modelCatalogs[config.id]?.firstOrNull { it.id == config.model }?.imageInput
                 ?: com.androidharness.app.llm.visionCapable(config.model))
 
+        // A look-only team member never changes anything, whatever its prompt says.
+        if (kotlin.coroutines.coroutineContext[TeamLookKey] != null && !tool.isReadOnly) {
+            return ToolResult(false, "${call.name} was rejected: this team member only looks things up and reports. Say in your answer what should be done.")
+        }
         // The model sometimes tries to modify files in plan mode, refuse cleanly.
         // Settings and plugin changes touch no project files, so Plan mode does not block them; their own approvals still apply.
         if (agentMode == AgentMode.PLAN && !tool.isReadOnly && tool !is com.androidharness.app.tools.AppSettingsChangeTool &&
@@ -2881,7 +2885,7 @@ ${if (appSettings.subagentsEnabled) "- For broad exploration whose raw output wo
     }
 
     companion object {
-        private val PARALLEL_READ_EXCLUSIONS = setOf("ask_user", "browser_wait_for", "create_artifact", "subagent_wait", "subagent_stop")
+        private val PARALLEL_READ_EXCLUSIONS = setOf("ask_user", "browser_wait_for", "create_artifact", "subagent_wait", "subagent_stop", "team", "team_start")
 
         /** Everything that starts or controls a subagent. The Sub-Agent switch removes all of it. */
         val SUBAGENT_TOOLS = setOf("task", "subagent_status", "subagent_wait", "subagent_stop")

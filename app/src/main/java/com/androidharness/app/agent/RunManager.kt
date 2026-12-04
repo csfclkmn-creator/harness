@@ -90,6 +90,24 @@ class RunManager(
         }
     }
 
+    /**
+     * Starts the lead's next turn with no new user message (team members answered, or a team was switched on), on the
+     * settings its chat last ran with. Returns false when the chat is busy, was stopped, or has nothing to continue.
+     */
+    internal suspend fun continueTeamLead(sessionId: String): Boolean = workspaceGuard.withLock {
+        if (isRunning(sessionId) || sessions.session(sessionId) == null) return@withLock false
+        val saved = controls.flow(sessionId).value
+        if (!saved.completed || saved.status != "idle" || saved.queue.isNotEmpty() || saved.automationRunId != null) return@withLock false
+        val config = saved.provider ?: return@withLock false
+        val key = if (config.id == com.androidharness.app.llm.HarnessProvider.ID) providers.harnessApiKey()
+            else config.effectiveApiKey(providers.apiKey(config.id))
+        startRunLocked(sessionId, "", emptyList(), config, key, settings.settings.first().permissionMode,
+            AgentMode.valueOf(saved.mode), saved.maxOutput, saved.maxContext,
+            ThinkingLevel.valueOf(saved.thinking), saved.maxIterations, onlyIfIdle = true, notifyOnFinish = false,
+            subagentContinuation = true)
+        true
+    }
+
     internal fun clearApproval(sessionId: String, request: ApprovalRequest) {
         val live = stateOf(sessionId)
         while (true) {
@@ -535,7 +553,9 @@ class RunManager(
         if (!subagentContinuation) team.userSpoke(sid)
         // A team lead gets the team tools and its brief, a team member its instructions (Code chats only, never in Plan mode).
         val leadsTeam = !conversation.isChat && conversation.team != null && conversation.teamMember == null && mode == AgentMode.ACT
-        if (leadsTeam) team.remember(sid, TeamRunSettings(config, apiKey, maxOutputTokens, maxContextTokens, thinking, maxIterations))
+        // A chat with no team can still propose one (team_start): the user sets it up and starts it.
+        val mayProposeTeam = !conversation.isChat && conversation.team == null && conversation.teamMember == null && mode == AgentMode.ACT
+        if (leadsTeam || mayProposeTeam) team.remember(sid, TeamRunSettings(config, apiKey, maxOutputTokens, maxContextTokens, thinking, maxIterations))
         val teamPrompt = if (conversation.isChat || (!leadsTeam && conversation.teamMember == null)) "" else team.systemPrompt(sid, conversation)
         // A llama.cpp server holds only what it was started with, whatever the settings say.
         val serverContext = com.androidharness.app.llm.ServerContext.tokens(runConfig, apiKey)
@@ -657,7 +677,7 @@ class RunManager(
             val chat = controls.flow(sid).value
             com.androidharness.app.llm.effectiveFallback(settings.settings.first().fallbackPolicy, chat.fallbackMode, chat.fallbackOverride)
         }
-        val job = appScope.launch(budget + RecoveryLedger(recoveryMessages) + fallback, start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
+        val job = appScope.launch(budget + RecoveryLedger(recoveryMessages) + fallback + (if (conversation.teamLook) TeamLook else kotlin.coroutines.EmptyCoroutineContext), start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
             var promptJob: Job? = null
             var flushJob: Job? = null
             var usageJob: Job? = null
@@ -740,7 +760,8 @@ class RunManager(
                     // Connected MCP servers ride into this run; a failing
                     // server must never block the run itself.
                     extraTools = (if (conversation.isChat || runWorkspace is ChatWorkspaceFs) emptyList() else mcp?.activeTools(runWorkspace, loadedConfiguration, settings.settings.first().permissionMode, "$sid:$turnId").orEmpty()) +
-                        (if (leadsTeam) com.androidharness.app.tools.teamTools(team, sid) else emptyList()),
+                        (if (leadsTeam) com.androidharness.app.tools.teamTools(team, sid)
+                            else if (mayProposeTeam) com.androidharness.app.tools.teamStartTools(team, sid, conversation.lastTeam != null) else emptyList()),
                     projectConfiguration = projectConfiguration,
                     pluginsApproved = projectToolsApproved,
                     resolveSubagentModel = modelResolver::resolve,
