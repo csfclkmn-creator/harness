@@ -390,8 +390,9 @@ class TeamCoordinator(
         val targets = memberIds.distinct().mapNotNull { t.member(it) }
         if (targets.isEmpty()) return "Choose who the message goes to."
         // A member that is still working takes no attachments; it is told to wait (as buddy-android does).
-        if (hasFiles && targets.any { m -> memberChat(leadId, m.id)?.let(::isBusy) == true })
-            return "This chat is still working. Send attachments when it's done."
+        targets.firstOrNull { m -> hasFiles && memberChat(leadId, m.id)?.let(::isBusy) == true }?.let { m ->
+            return "${m.name} is still working. Send attachments when it's done."
+        }
         val run = leadSettings[leadId]
             ?: return "Send the leader a message first: the team runs on the agent this chat last worked with."
         // Every member must be able to run before anything is sent.

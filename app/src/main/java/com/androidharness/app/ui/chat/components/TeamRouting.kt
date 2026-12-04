@@ -57,7 +57,7 @@ fun TeamToChip(team: TeamConfig, selected: Set<String>, onClick: () -> Unit, mod
             modifier = Modifier.height(32.dp).clip(shape).clickable(onClick = onClick),
         ) {
             Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                chosen.forEach { id ->
+                chosen.take(3).forEach { id ->
                     val color = if (id == TeamPrompts.LEADER) teamLeaderColor(dark) else teamColor(team.member(id)?.color ?: 0, dark)
                     Box(Modifier.padding(end = 4.dp).size(10.dp).background(color, CircleShape))
                 }
