@@ -1409,6 +1409,11 @@ class AgentEngine(
     ): Boolean {
         val tool = registry.get(call.name) ?: return false
         if (!tool.isReadOnly) return false
+        // Team calls that only hand work to named members start them at once; add, stop and plain waits keep their order.
+        if (call.name == "team") return runCatching {
+            val o = Json.parseToJsonElement(call.argumentsJson) as kotlinx.serialization.json.JsonObject
+            o["add"] == null && o["stop"] == null && o["to"] != null && o["message"] != null
+        }.getOrDefault(false)
         return call.name !in PARALLEL_READ_EXCLUSIONS && !call.name.startsWith("browser_")
     }
 

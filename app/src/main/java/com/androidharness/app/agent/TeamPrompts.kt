@@ -88,6 +88,11 @@ object TeamPrompts {
         })
         if (t.handoff.isNotBlank()) b.append("Hand-off: ").append(clip(t.handoff, 400)).append(". ")
         if (t.rules.isNotBlank()) b.append("The team's rules (pass them on where they matter): ").append(clip(t.rules, 800)).append(". ")
+        // Not in buddy-android's brief: Harness's own coding prompt tells the model to do the work itself, so the team has to say it wins.
+        b.append("Delegate by default: when a task has parts, give them to the members yourself, without waiting for the user to ask, " +
+            "and do not do those parts yourself. Use the team tool for this (the task tool is for subagents, not your team). ")
+        if (t.structure == TeamConfig.LEAD || t.structure == TeamConfig.DOERS)
+            b.append("Parts that don't depend on each other go out at the same time: put all those members in ONE team call (to: their names), never one call after another. ")
         b.append("A quick question you can answer yourself needs no member. The user can also write to members directly. " +
             "For a part no member suits, add a helper with the team tool (add); remove the ones you added and no longer need with team_change (remove). " +
             "When a member's part changes (the user's plans did), rename it to fit and give it its new goal (team_change update: member, name, goal). " +
