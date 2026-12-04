@@ -272,7 +272,13 @@ class AutomationManager(private val c: AppContainer) {
                     var teamRounds = 0
                     while (true) {
                         // A team lead's run is not finished while its members work: they may still answer.
-                        while (c.runManager.isRunning(session) || c.runManager.team.working(session)) {
+                        var leadEndedAt = 0L
+                        while (true) {
+                            val leadRunning = c.runManager.isRunning(session)
+                            if (leadRunning) leadEndedAt = 0L else if (leadEndedAt == 0L) leadEndedAt = System.currentTimeMillis()
+                            // Waiting for members has a limit, so a member that never finishes cannot keep a scheduled run open forever.
+                            if (!leadRunning && !(c.runManager.team.working(session) &&
+                                    System.currentTimeMillis() - leadEndedAt < 30 * 60_000L)) break
                             val live = c.runManager.live(session).value
                             val message = if (c.runManager.isRunning(session)) c.runManager.actionText(live) else "Waiting for the team"
                             if (message != previous) {
@@ -281,6 +287,10 @@ class AutomationManager(private val c: AppContainer) {
                                 previous = message
                             }
                             delay(250)
+                        }
+                        if (!c.runManager.isRunning(session) && c.runManager.team.working(session)) {
+                            c.sessions.addMessage(session, com.androidharness.app.core.ChatMessage(role = Role.SYSTEM,
+                                text = "This scheduled run ended after waiting 30 minutes: team members were still working. Their answers will show in this chat when they finish."))
                         }
                         // The team answered after the lead's turn ended: the lead carries on, still as this scheduled run.
                         if (teamRounds < com.androidharness.app.agent.TeamCoordinator.MAX_CARRY_ON && c.runManager.team.carryOnDue(session) &&
