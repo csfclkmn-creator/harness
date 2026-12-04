@@ -90,6 +90,9 @@ class RunManager(
         }
     }
 
+    /** The mode the chat's last run used, or null when it never ran. */
+    internal fun savedMode(sessionId: String): AgentMode? = runCatching { AgentMode.valueOf(controls.flow(sessionId).value.mode) }.getOrNull()
+
     /**
      * Starts the lead's next turn with no new user message (team members answered, or a team was switched on), on the
      * settings its chat last ran with. Returns false when the chat is busy, was stopped, or has nothing to continue.

@@ -444,8 +444,10 @@ class AgentEngine(
         val working = (if (conversation.isChat && imageCapable)
             ChatImageContext.attach(resolvedHistory, resolve = imageStore::resolve, load = imageStore::remoteImage) else resolvedHistory).toMutableList()
         if (leadBrief.isNotBlank()) {
-            val at = working.indexOfLast { it.role == Role.USER }
-            if (at >= 0) working[at] = working[at].copy(text = leadBrief.trimEnd() + "\n\n" + working[at].text)
+            // At the tail: in front of the message this turn answers; a continuation (no new user message) gets it as a last note.
+            val last = working.lastIndex
+            if (last >= 0 && working[last].role == Role.USER) working[last] = working[last].copy(text = leadBrief.trimEnd() + "\n\n" + working[last].text)
+            else working += ChatMessage(role = Role.USER, text = leadBrief.trimEnd())
         }
         // If active model is known to be text-only, strip image data upfront
         if (!localChat && !imageCapable) {

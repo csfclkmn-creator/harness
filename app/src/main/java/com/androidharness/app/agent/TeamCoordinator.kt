@@ -633,6 +633,8 @@ class TeamCoordinator(
             while (runs.isRunning(leadId) && waited < KICKOFF_WAIT_MS) { delay(400); waited += 400 }
             if (runs.isRunning(leadId) || team(leadId) == null) return@launch
             if (sessions.messages(leadId).none { it.role == Role.USER }) return@launch
+            // In Plan mode the team is off (the team bar says so): a note telling the model to carry on with it would only confuse.
+            if (runs.savedMode(leadId) == AgentMode.PLAN) return@launch
             try {
                 sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.KICKOFF))
                 runs.continueTeamLead(leadId)
