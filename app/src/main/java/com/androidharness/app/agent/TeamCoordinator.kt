@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -265,6 +266,36 @@ class TeamCoordinator(
     }
 
     private fun isBusy(chat: String) = runs.isRunning(chat)
+
+    /** What each member and the leader (key [TeamPrompts.LEADER]) is doing now: Working, Waiting for an approval, Ready or Not started. */
+    fun statusFlow(leadId: String): kotlinx.coroutines.flow.Flow<Map<String, String>> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            val out = LinkedHashMap<String, String>()
+            out[TeamPrompts.LEADER] = if (runs.isRunning(leadId)) "Working" else "Ready"
+            team(leadId)?.members?.forEach { m ->
+                val chat = memberChat(leadId, m.id)
+                out[m.id] = when {
+                    chat == null -> "Not started"
+                    !isBusy(chat) -> "Ready"
+                    runs.live(chat).value.pendingApproval != null -> "Waiting"
+                    else -> "Working"
+                }
+            }
+            emit(out)
+            delay(800)
+        }
+    }.distinctUntilChanged()
+
+    /** The last thing each member answered, by member id. */
+    suspend fun lastAnswers(leadId: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        team(leadId)?.members?.forEach { m ->
+            val chat = memberChat(leadId, m.id) ?: return@forEach
+            sessions.messages(chat).lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() && it.toolCalls.isEmpty() }
+                ?.let { out[m.id] = it.text.trim() }
+        }
+        return out
+    }
 
     /** True while members of [leadId] are working or their answers are still being passed on: a scheduled run is not finished yet. */
     fun working(leadId: String): Boolean {
@@ -560,6 +591,12 @@ class TeamCoordinator(
     suspend fun stopMember(leadId: String, names: List<String>): String {
         val t = requireNotNull(team(leadId)) { "This chat has no team." }
         val lines = mutableListOf<String>()
+        // No names stops every member that is working.
+        if (names.isEmpty()) {
+            val working = t.members.mapNotNull { m -> memberChat(leadId, m.id)?.takeIf(::isBusy)?.let { m to it } }
+            working.forEach { (_, chat) -> runs.stop(chat) }
+            return if (working.isEmpty()) "No member is working." else "Stopped ${working.joinToString { it.first.name }}."
+        }
         for (n in names) {
             val m = t.byName(n)
             if (m == null) { lines += "No member named \"$n\"."; continue }

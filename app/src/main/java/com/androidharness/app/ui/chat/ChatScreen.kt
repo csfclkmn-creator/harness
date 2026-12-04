@@ -382,6 +382,24 @@ private fun ChatScreenContent(
     // The recipients go back to the leader only when the team itself changes, not after each send (buddy-android).
     val teamKey = state.conversation.team?.members?.joinToString(",") { it.id }
     LaunchedEffect(state.sessionId, teamKey) { viewModel.setTeamTo(emptySet()) }
+    // The team bar and panel: in the lead's chat and in every member's chat.
+    var teamPanel by remember { mutableStateOf(false) }
+    val barLeadId = when {
+        state.conversation.isChat -> null
+        state.conversation.teamMember != null -> state.conversation.teamLead
+        state.conversation.team != null -> state.sessionId
+        else -> null
+    }
+    val memberTeam by androidx.compose.runtime.produceState<com.androidharness.app.data.TeamConfig?>(null, barLeadId, state.conversation.teamMember) {
+        value = if (state.conversation.teamMember != null && barLeadId != null) viewModel.teamOf(barLeadId) else null
+    }
+    val barTeam = if (state.conversation.teamMember != null) memberTeam else state.conversation.team
+    val barStates by remember(barLeadId) {
+        barLeadId?.let { viewModel.teamStates(it) } ?: kotlinx.coroutines.flow.flowOf(emptyMap<String, String>())
+    }.collectAsState(emptyMap<String, String>())
+    val panelAnswers by androidx.compose.runtime.produceState<Map<String, String>>(emptyMap(), teamPanel, barLeadId) {
+        value = if (teamPanel && barLeadId != null) viewModel.teamAnswers(barLeadId) else emptyMap()
+    }
     // The "/" menu follows the word under the cursor, so a command works anywhere in the message.
     val slashMenu = remember(composerValue.text, composerValue.selection) {
         SlashCommands.menuQuery(composerValue.text, composerValue.selection.end)
@@ -958,6 +976,22 @@ private fun ChatScreenContent(
     LaunchedEffect(goalIdle, state.sessionId) {
         goalStalled = false
         if (goalIdle) { kotlinx.coroutines.delay(2_500); goalStalled = true }
+    }
+    LaunchedEffect(teamPanel) { if (teamPanel) viewModel.refreshTeamChoices() }
+    if (teamPanel && barTeam != null) {
+        com.androidharness.app.ui.chat.components.TeamPanel(
+            team = barTeam, states = barStates, answers = panelAnswers, choices = state.teamChoices, leadProviderId = state.activeProvider?.id,
+            onOpen = { id ->
+                teamPanel = false
+                if (state.conversation.teamMember != null) {
+                    if (id == null) barLeadId?.let(onNavigateToSession)
+                    else barLeadId?.let { lead -> viewModel.openTeamMemberChatOf(lead, id) { chat -> onNavigateToSession(chat) } }
+                } else if (id == null) { /* already in the leader's chat */ }
+                else viewModel.openTeamMemberChat(id) { chat -> onNavigateToSession(chat) }
+            },
+            onChange = if (state.conversation.teamMember != null) null else { { viewModel.openTeamSheet() } },
+            onDismiss = { teamPanel = false },
+        )
     }
     if (state.teamSheetOpen) {
         com.androidharness.app.ui.chat.components.TeamSheet(
@@ -1647,7 +1681,7 @@ private fun ChatScreenContent(
                 onSetPermission = viewModel::setPermissionMode,
                 onSetMode = viewModel::setMode,
                 onToggleDualPlanning = viewModel::toggleDualPlanning,
-                onTeam = if (state.conversation.isChat || state.conversation.teamMember != null) null else viewModel::openTeamSheet,
+                onTeam = if (state.conversation.isChat) null else if (state.conversation.teamMember != null) ({ teamPanel = true }) else viewModel::openTeamSheet,
                 onOpenContext = { showContext = true },
                 onOpenChatSettings = { showChatSettings = true },
                 onOpenSources = { chatSources = null; showChatSources = true },
@@ -2968,6 +3002,20 @@ private fun ChatScreenContent(
                     chatOnly = state.conversation.isChat,
                     sendAllowed = viewModel.attachmentBlockReason() == null,
                     attachments = {
+                        if (barTeam != null && barTeam.members.isNotEmpty() && barLeadId != null) {
+                            com.androidharness.app.ui.chat.components.TeamBar(
+                                team = barTeam, states = barStates, inMember = state.conversation.teamMember,
+                                onOpen = { id ->
+                                    if (state.conversation.teamMember != null) {
+                                        if (id == null) onNavigateToSession(barLeadId)
+                                        else viewModel.openTeamMemberChatOf(barLeadId, id) { chat -> onNavigateToSession(chat) }
+                                    } else if (id != null) viewModel.openTeamMemberChat(id) { chat -> onNavigateToSession(chat) }
+                                },
+                                onPanel = { teamPanel = true },
+                                onStop = if (state.conversation.teamMember == null && barStates.any { (k, v) -> k != com.androidharness.app.agent.TeamPrompts.LEADER && v == "Working" })
+                                    viewModel::stopTeam else null,
+                            )
+                        }
                         val routeTeam = state.conversation.team
                         if (routeTeam != null && routeTeam.members.isNotEmpty() && !state.conversation.isChat && state.conversation.teamMember == null &&
                             (composerText.isNotBlank() || state.teamTo.isNotEmpty())) {
@@ -3002,7 +3050,7 @@ private fun ChatScreenContent(
                     onClearSkill = { attachedSkill = null },
                     onSend = { sendComposer(null) },
                     onSendSteered = if (state.conversation.isChat) null else { mode -> sendComposer(mode) },
-                    onTeam = if (state.conversation.isChat || state.conversation.teamMember != null) null else viewModel::openTeamSheet,
+                    onTeam = if (state.conversation.isChat) null else if (state.conversation.teamMember != null) ({ teamPanel = true }) else viewModel::openTeamSheet,
                     onSchedule = if (state.conversation.isChat) null else fun() {
                         currentProject?.let { project ->
                             scheduleDraft = com.androidharness.app.automation.AutomationTask(

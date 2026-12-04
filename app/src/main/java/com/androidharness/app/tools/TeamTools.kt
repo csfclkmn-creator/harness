@@ -97,7 +97,7 @@ private class TeamTool(private val team: TeamCoordinator, private val leadId: St
         val wait = args["wait"]?.jsonPrimitive?.booleanOrNull ?: true
         val reply = when {
             args["stop"]?.jsonPrimitive?.booleanOrNull == true ->
-                if (to.isEmpty()) return ToolResult(false, "Name the members to stop in `to`.") else team.stopMember(leadId, to)
+                team.stopMember(leadId, to)
             to.isNotEmpty() && message != null -> team.send(leadId, to, message, wait)
             to.isNotEmpty() -> return ToolResult(false, "Give a `message` for ${to.joinToString()}.")
             message != null -> return ToolResult(false, "Name who the message is for in `to`.")

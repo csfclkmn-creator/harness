@@ -1106,6 +1106,20 @@ class ChatViewModel(
         }
     }
 
+    fun teamStates(leadId: String) = c.runManager.team.statusFlow(leadId)
+    suspend fun teamOf(leadId: String) = c.runManager.team.team(leadId)
+    suspend fun teamAnswers(leadId: String) = c.runManager.team.lastAnswers(leadId)
+    fun stopTeam() {
+        val sid = _state.value.sessionId ?: return
+        viewModelScope.launch { runCatching { c.runManager.team.stopMember(sid, emptyList()) } }
+    }
+    fun refreshTeamChoices() {
+        viewModelScope.launch {
+            val choices = runCatching { c.runManager.team.choices() }.getOrDefault(emptyList())
+            _state.update { it.copy(teamChoices = choices) }
+        }
+    }
+
     fun setTeamTo(to: Set<String>) = _state.update { it.copy(teamTo = to) }
 
     fun dismissTeamSheet() = _state.update { it.copy(teamSheetOpen = false, teamProposal = null) }
@@ -1122,6 +1136,13 @@ class ChatViewModel(
             try { c.runManager.team.saveDraft(sid, team) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { _state.update { it.copy(error = e.message ?: "The team could not be saved.") } }
+        }
+    }
+
+    fun openTeamMemberChatOf(leadId: String, memberId: String, open: (String) -> Unit) {
+        viewModelScope.launch {
+            val chat = c.runManager.team.memberChat(leadId, memberId)
+            if (chat != null) open(chat) else _state.update { it.copy(error = "This member has not been given any work yet.") }
         }
     }
 

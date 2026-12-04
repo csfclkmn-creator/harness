@@ -105,14 +105,14 @@ private val LeaderLight = Color(0xFFB4502E)
 /** The leader's colour in a team, from buddy-android. */
 fun teamLeaderColor(dark: Boolean): Color = if (dark) LeaderDark else LeaderLight
 
-private fun shapeLabel(s: String) = when (s) {
+internal fun shapeLabel(s: String) = when (s) {
     TeamConfig.LEAD -> "Leader + workers"
     TeamConfig.PIPE -> "Pipeline"
     TeamConfig.CHECK -> "Doer + checker"
     else -> "Doers with their own goals"
 }
 
-private fun shapeInfo(s: String) = when (s) {
+internal fun shapeInfo(s: String) = when (s) {
     TeamConfig.LEAD -> "The leader splits the task, each worker does a part, the leader checks and puts it together."
     TeamConfig.CHECK -> "One does the work, another reviews it; back and forth until it passes."
     TeamConfig.DOERS -> "Several doers at the same time, each with its own goal; the leader puts it together."
@@ -164,6 +164,7 @@ fun TeamSheet(
     val others = choices.filter { it.signedIn && it.providerId != leadProviderId }.map { it.providerId to it.models.firstOrNull().orEmpty() }
     var draft by remember { mutableStateOf(team ?: saved ?: TeamConfig.preset(TeamConfig.LEAD, others)) }
     var renaming by remember { mutableStateOf<String?>(null) }
+    var confirmOff by remember { mutableStateOf(false) }
     val cur = draft
     val dark = isSystemInDarkTheme()
     val scheme = MaterialTheme.colorScheme
@@ -298,8 +299,17 @@ fun TeamSheet(
                 Button(onClick = { onSave(draft); onDismiss() }, Modifier.weight(2f).height(48.dp),
                     enabled = unsignedMember == null && cur.members.isNotEmpty()) { Text("Save") }
             }
-            if (team != null) TextButton(onClick = { onSave(null); onDismiss() }, Modifier.fillMaxWidth()) { Text("Turn the team off", color = scheme.error) }
+            if (team != null) TextButton(onClick = { confirmOff = true }, Modifier.fillMaxWidth()) { Text("Turn the team off", color = scheme.error) }
         }
+    }
+    if (confirmOff) {
+        AlertDialog(
+            onDismissRequest = { confirmOff = false },
+            title = { Text("Turn the team off?") },
+            text = { Text("The members stop working with this chat. Their chats and the files they made stay.") },
+            confirmButton = { TextButton(onClick = { confirmOff = false; onSave(null); onDismiss() }) { Text("Turn off", color = scheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Cancel") } },
+        )
     }
     val renamingMember = cur.members.firstOrNull { it.id == renaming }
     if (renamingMember != null) {
@@ -337,7 +347,7 @@ private fun TeamSection(name: String, from: Boolean) {
 
 /** A structure's shape as a small picture, drawn on 40 x 32: the leader and what links it in the accent, the members plain. */
 @Composable
-private fun ShapeGlyph(structure: String, modifier: Modifier) {
+internal fun ShapeGlyph(structure: String, modifier: Modifier) {
     val accent = MaterialTheme.colorScheme.primary
     val plain = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier) {
@@ -404,7 +414,7 @@ private fun TeamArrow() {
  * doers side by side, two across. [members]: how many of the cards are members (the card after them adds one).
  */
 @Composable
-private fun TeamPlace(structure: String, lead: @Composable () -> Unit, cards: List<@Composable (Modifier) -> Unit>, members: Int) {
+internal fun TeamPlace(structure: String, lead: @Composable () -> Unit, cards: List<@Composable (Modifier) -> Unit>, members: Int) {
     val pipe = structure == TeamConfig.PIPE
     val check = structure == TeamConfig.CHECK
     Column(Modifier.fillMaxWidth()) {
