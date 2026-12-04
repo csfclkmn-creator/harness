@@ -161,11 +161,14 @@ class SessionRepository(
                 m.toolCalls.forEach { innerCallIds += it.id }
             }
         }
-        if (innerCallIds.isEmpty() && none { it.role == Role.ASSISTANT && it.toolCallId != null }) {
+        val hasTeamNotes = any { it.role == Role.SYSTEM && it.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX) }
+        if (innerCallIds.isEmpty() && !hasTeamNotes && none { it.role == Role.ASSISTANT && it.toolCallId != null }) {
             return this
         }
         return filter { m ->
             when {
+                // a team member's answer shown in the chat: the model hears it through its tool result and prompt instead
+                m.role == Role.SYSTEM && m.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX) -> false
                 m.role == Role.ASSISTANT && m.toolCallId != null -> false
                 m.role == Role.TOOL && m.toolCallId in innerCallIds -> false
                 else -> true

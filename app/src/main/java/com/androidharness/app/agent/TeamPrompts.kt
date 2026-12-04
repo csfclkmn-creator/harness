@@ -15,7 +15,7 @@ object TeamPrompts {
     const val KICKOFF = "The user set up the team (it is in the brief above) and started it. " +
         "Carry on now with what they asked for before the setup, with the team: they won't say it again."
 
-    fun note(m: TeamMember, text: String): String = "$NOTE_PREFIX${m.color}] ${m.name}\n$text"
+    fun note(m: TeamMember, text: String): String = "$NOTE_PREFIX${m.color}] ${m.name.replace('\n', ' ')}\n$text"
 
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
 
@@ -69,5 +69,6 @@ object TeamPrompts {
             "- Answer shortly, for the one who wrote: what you did or found, what is left, and nothing else.\n\n"
     }
 
-    fun folderName(m: TeamMember) = m.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { m.id }
+    /** Stays the same when the member is renamed, so it keeps its folder. */
+    fun folderName(m: TeamMember) = m.id
 }

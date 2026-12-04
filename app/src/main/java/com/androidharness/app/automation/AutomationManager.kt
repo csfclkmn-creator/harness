@@ -269,15 +269,27 @@ class AutomationManager(private val c: AppContainer) {
                         AutomationRecovery.REVIEW -> error("This chat has moved on. Open it to review the interrupted schedule.")
                     }
                     var previous: String? = null
-                    while (c.runManager.isRunning(session)) {
-                        val live = c.runManager.live(session).value
-                        val message = c.runManager.actionText(live)
-                        if (message != previous) {
-                            status(if (live.pendingApproval != null || live.pendingQuestion != null || live.pendingEnvironment != null)
-                                AutomationStatus.BLOCKED else AutomationStatus.RUNNING, message)
-                            previous = message
+                    var teamRounds = 0
+                    while (true) {
+                        // A team lead's run is not finished while its members work: they may still answer.
+                        while (c.runManager.isRunning(session) || c.runManager.team.working(session)) {
+                            val live = c.runManager.live(session).value
+                            val message = if (c.runManager.isRunning(session)) c.runManager.actionText(live) else "Waiting for the team"
+                            if (message != previous) {
+                                status(if (live.pendingApproval != null || live.pendingQuestion != null || live.pendingEnvironment != null)
+                                    AutomationStatus.BLOCKED else AutomationStatus.RUNNING, message)
+                                previous = message
+                            }
+                            delay(250)
                         }
-                        delay(250)
+                        // The team answered after the lead's turn ended: the lead carries on, still as this scheduled run.
+                        if (teamRounds < com.androidharness.app.agent.TeamCoordinator.MAX_CARRY_ON && c.runManager.team.carryOnDue(session) &&
+                            c.runManager.continueTeamLead(session, active.id)) {
+                            teamRounds++
+                            c.runManager.team.carriedOn(session)
+                            continue
+                        }
+                        break
                     }
                     val record = c.runManager.controls.flow(session).value
                     check(record.automationRunId == active.id) { "This chat has moved on. Open it to review the schedule." }

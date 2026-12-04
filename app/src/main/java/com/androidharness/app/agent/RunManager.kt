@@ -94,17 +94,17 @@ class RunManager(
      * Starts the lead's next turn with no new user message (team members answered, or a team was switched on), on the
      * settings its chat last ran with. Returns false when the chat is busy, was stopped, or has nothing to continue.
      */
-    internal suspend fun continueTeamLead(sessionId: String): Boolean = workspaceGuard.withLock {
+    internal suspend fun continueTeamLead(sessionId: String, automationRunId: String? = null): Boolean = workspaceGuard.withLock {
         if (isRunning(sessionId) || sessions.session(sessionId) == null) return@withLock false
         val saved = controls.flow(sessionId).value
-        if (!saved.completed || saved.status != "idle" || saved.queue.isNotEmpty() || saved.automationRunId != null) return@withLock false
+        if (!saved.completed || saved.status != "idle" || saved.queue.isNotEmpty() || saved.automationRunId != automationRunId) return@withLock false
         val config = saved.provider ?: return@withLock false
         val key = if (config.id == com.androidharness.app.llm.HarnessProvider.ID) providers.harnessApiKey()
             else config.effectiveApiKey(providers.apiKey(config.id))
         startRunLocked(sessionId, "", emptyList(), config, key, settings.settings.first().permissionMode,
             AgentMode.valueOf(saved.mode), saved.maxOutput, saved.maxContext,
             ThinkingLevel.valueOf(saved.thinking), saved.maxIterations, onlyIfIdle = true, notifyOnFinish = false,
-            subagentContinuation = true)
+            automationRunId = automationRunId, subagentContinuation = true)
         true
     }
 

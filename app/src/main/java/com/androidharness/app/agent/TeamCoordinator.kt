@@ -68,6 +68,8 @@ class TeamCoordinator(
     private val awaited: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val heard = ConcurrentHashMap<String, Int>()
     private val notes = ConcurrentHashMap<String, MutableList<NoteItem>>()
+    /** How many after-member jobs (notes, carry-on) are still going for a lead. */
+    private val afterJobs = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private val proposalFlow = MutableSharedFlow<TeamProposal>(extraBufferCapacity = 4)
     val proposals: SharedFlow<TeamProposal> = proposalFlow.asSharedFlow()
 
@@ -262,6 +264,30 @@ class TeamCoordinator(
 
     private fun isBusy(chat: String) = runs.isRunning(chat)
 
+    /** True while members of [leadId] are working or their answers are still being passed on: a scheduled run is not finished yet. */
+    fun working(leadId: String): Boolean {
+        if (leadId in stopped) return false
+        if ((afterJobs[leadId]?.get() ?: 0) > 0) return true
+        return memberChats.filterKeys { it.startsWith("$leadId/") }.values.any(::isBusy)
+    }
+
+    /** True when members answered something the lead has not been told and nothing is working any more. */
+    fun carryOnDue(leadId: String): Boolean =
+        leadId !in stopped && !working(leadId) && (unheard[leadId]?.isNotEmpty() == true) && (carried[leadId] ?: 0) < MAX_CARRY_ON
+
+    /** A scheduled run carried on with the team's answers: counts as one carry-on and marks them as told. */
+    fun carriedOn(leadId: String) {
+        carried[leadId] = (carried[leadId] ?: 0) + 1
+        unheard[leadId]?.clear()
+    }
+
+    /** A note from [m] in the lead's chat, as it happens. */
+    private suspend fun say(leadId: String, m: TeamMember, text: String) {
+        try { sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.note(m, text))) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
+
     // ---- handing out work
 
     private class Pending(val chat: String, val before: Int)
@@ -292,7 +318,15 @@ class TeamCoordinator(
         val run = leadSettings[leadId] ?: error("The team can only work while its chat is running.")
         val chat = ensureChat(leadId, m)
         // Never cut off a member that is still on an earlier message: let it finish first.
-        while (isBusy(chat)) delay(300)
+        var waited = 0L
+        while (isBusy(chat)) {
+            if (waited >= BUSY_WAIT_MS) {
+                say(leadId, m, "is still working on an earlier message after ${BUSY_WAIT_MS / 60_000} minutes, so the new message was not sent.")
+                error("${m.name} is still working on an earlier message after ${BUSY_WAIT_MS / 60_000} minutes, so nothing was sent. " +
+                    "Stop it with team (stop) or try again later.")
+            }
+            delay(300); waited += 300
+        }
         val (provider, key) = resolve(run, m)
         placeMember(leadId, t, m, chat)
         val before = sessions.messages(chat).size
@@ -320,6 +354,7 @@ class TeamCoordinator(
         var shown: ApprovalRequest? = null
         var relay: ApprovalRequest? = null
         var answering: Job? = null
+        var idleSince = 0L
         try {
             while (runs.isRunning(chat)) {
                 val state = runs.live(chat).value
@@ -327,7 +362,17 @@ class TeamCoordinator(
                     runs.answerQuestion(chat, "You can't ask the user. Decide sensibly and say in your answer what you assumed.")
                 }
                 val pending = state.pendingApproval
-                if (pending != null && pending !== shown && runs.isRunning(leadId) && runs.live(leadId).value.pendingApproval == null) {
+                if (pending == null || runs.isRunning(leadId)) idleSince = 0L
+                if (pending != null && pending !== shown && !runs.isRunning(leadId)) {
+                    // Nobody can answer while the lead is idle: after a short while the member is told no, and the lead hears of it.
+                    val now = System.currentTimeMillis()
+                    if (idleSince == 0L) idleSince = now
+                    else if (now - idleSince > 20_000) {
+                        idleSince = 0L; shown = pending
+                        runs.deny(chat)
+                        say(leadId, m, "wanted to: ${pending.toolDescription}. It was refused, because you were not in the chat to approve it. Ask it to try again while you are here.")
+                    }
+                } else if (pending != null && pending !== shown && runs.live(leadId).value.pendingApproval == null) {
                     val card = ApprovalRequest(pending.call, "${m.name}: ${pending.toolDescription}", pending.diffPreview, "team:$chat:${pending.grantKey}")
                     if (runs.showApproval(leadId, card)) {
                         shown = pending; relay = card
@@ -367,8 +412,12 @@ class TeamCoordinator(
         val answers = try {
             coroutineScope {
                 list.map { (m, p) -> async {
-                    while (runs.isRunning(p.chat)) delay(300)
-                    answer(m, p)
+                    var waited = 0L
+                    while (runs.isRunning(p.chat) && waited < REPORT_WAIT_MS) { delay(300); waited += 300 }
+                    if (runs.isRunning(p.chat)) {
+                        say(leadId, m, "is still working after ${REPORT_WAIT_MS / 60_000} minutes; its answer will come when it is done.")
+                        "${m.name} is still working after ${REPORT_WAIT_MS / 60_000} minutes. Its answer comes to you when it is done; call team again to wait, or stop it."
+                    } else answer(m, p)
                 } }.awaitAll()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -376,8 +425,8 @@ class TeamCoordinator(
             stopMembers(leadId)
             throw e
         }
-        val sizes = list.associate { (m, p) -> m.id to sessions.messages(p.chat).size }
-        list.forEach { (_, p) -> heard[p.chat] = sessions.messages(p.chat).size }
+        val sizes = list.filter { (_, p) -> !isBusy(p.chat) }.associate { (m, p) -> m.id to sessions.messages(p.chat).size }
+        list.forEach { (_, p) -> if (!isBusy(p.chat)) heard[p.chat] = sessions.messages(p.chat).size }
         list.forEach { (_, p) -> awaited -= p.chat }
         edits.withLock { saveSeen(leadId, sizes) }
         return answers.joinToString("\n\n") +
@@ -397,31 +446,28 @@ class TeamCoordinator(
 
     // ---- notes in the lead's chat, carry-on, kickoff
 
-    /** Once the lead is not mid-turn: its members' answers go into its chat, then it carries on with what it was not told. */
+    /** A member's answer goes into the lead's chat at once; once the lead is not mid-turn it carries on with what it was not told. */
     private fun afterMember(leadId: String) {
+        val jobs = afterJobs.getOrPut(leadId) { java.util.concurrent.atomic.AtomicInteger() }
+        jobs.incrementAndGet()
         scope.launch {
-            var waited = 0
-            while (runs.isRunning(leadId) && waited < 600_000) { delay(400); waited += 400 }
-            flushNotes(leadId)
-            delay(1200)
-            carryOn(leadId)
+            try {
+                flushNotes(leadId)
+                var waited = 0
+                while (runs.isRunning(leadId) && waited < 600_000) { delay(400); waited += 400 }
+                flushNotes(leadId)
+                delay(1200)
+                carryOn(leadId)
+            } finally { jobs.decrementAndGet() }
         }
     }
 
+    /** Notes only show in the chat: the model hears members through its tool results and the digest in its prompt. */
     private suspend fun flushNotes(leadId: String) {
         val items = synchronized(notes.getOrPut(leadId) { mutableListOf() }) {
             notes.getValue(leadId).toList().also { notes.getValue(leadId).clear() }
         }
-        if (items.isEmpty()) return
-        val sizes = HashMap<String, Int>()
-        for (item in items) {
-            try {
-                sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.note(item.member, item.text)))
-                if (!isBusy(item.chat)) sizes[item.member.id] = item.size
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { return }
-        }
-        edits.withLock { saveSeen(leadId, sizes) }
+        for (item in items) say(leadId, item.member, item.text)
     }
 
     private suspend fun carryOn(leadId: String) {
@@ -432,12 +478,11 @@ class TeamCoordinator(
         if (live.error != null || live.cancelled) return
         val waiting = unheard[leadId] ?: return
         if (waiting.isEmpty() || (carried[leadId] ?: 0) >= MAX_CARRY_ON) return
-        waiting.clear()
-        carried[leadId] = (carried[leadId] ?: 0) + 1
         val started = try { runs.continueTeamLead(leadId) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { false }
-        if (!started) carried[leadId] = (carried[leadId] ?: 1) - 1
+        // a scheduled run cannot be continued from here: it stays marked, and the scheduler carries on with it
+        if (started) { waiting.clear(); carried[leadId] = (carried[leadId] ?: 0) + 1 }
     }
 
     /** A team just switched on: the lead goes on with the task it was working on, with the team (once its turn is over). */
@@ -493,5 +538,7 @@ class TeamCoordinator(
 
     companion object {
         const val MAX_CARRY_ON = 8
+        private const val BUSY_WAIT_MS = 600_000L
+        private const val REPORT_WAIT_MS = 1_200_000L
     }
 }
