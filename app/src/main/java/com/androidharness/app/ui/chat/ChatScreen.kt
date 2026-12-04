@@ -1643,6 +1643,7 @@ private fun ChatScreenContent(
                 onSetPermission = viewModel::setPermissionMode,
                 onSetMode = viewModel::setMode,
                 onToggleDualPlanning = viewModel::toggleDualPlanning,
+                onTeam = if (state.conversation.isChat || state.conversation.teamMember != null) null else viewModel::openTeamSheet,
                 onOpenContext = { showContext = true },
                 onOpenChatSettings = { showChatSettings = true },
                 onOpenSources = { chatSources = null; showChatSources = true },

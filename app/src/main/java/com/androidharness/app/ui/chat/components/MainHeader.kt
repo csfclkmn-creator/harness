@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ForkRight
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.QueryStats
@@ -110,6 +111,7 @@ internal fun MainHeader(
     onSetPermission: (PermissionMode) -> Unit,
     onSetMode: (AgentMode) -> Unit,
     onToggleDualPlanning: () -> Unit = {},
+    onTeam: (() -> Unit)? = null,
     onOpenContext: () -> Unit,
     onOpenUndo: () -> Unit,
     onOpenFiles: () -> Unit,
@@ -251,6 +253,20 @@ internal fun MainHeader(
                                     onClick = {
                                         menu = false
                                         onToggleDualPlanning()
+                                    },
+                                )
+                                if (onTeam != null) DropdownMenuItem(
+                                    text = { Text("Team") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Outlined.Groups,
+                                            contentDescription = null,
+                                            tint = if (conversation.team != null) scheme.primary else scheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    onClick = {
+                                        menu = false
+                                        onTeam()
                                     },
                                 )
                             }
