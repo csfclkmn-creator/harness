@@ -2,7 +2,16 @@ package com.androidharness.app.ui.chat.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.androidharness.app.agent.TeamAgentChoice
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -31,45 +40,75 @@ import com.androidharness.app.agent.TeamPrompts
 import com.androidharness.app.data.TeamConfig
 
 /**
- * Who the next message goes to in a team chat: the leader (this chat, the default) and every member, with its name and colour.
- * [selected] holds [TeamPrompts.LEADER] and member ids; empty means the leader. Several can be picked.
- * Ported from the "To" chip and send-to sheet of buddy-android's TeamUi.
+ * The "To" chip in a team chat's composer: who the next message goes to. [selected] holds [TeamPrompts.LEADER] and member ids;
+ * empty means the leader. Tapping it opens the send-to sheet. Ported from paintTo of buddy-android's TeamUi.
  */
 @Composable
-fun TeamToRow(team: TeamConfig, selected: Set<String>, onChange: (Set<String>) -> Unit, modifier: Modifier = Modifier) {
+fun TeamToChip(team: TeamConfig, selected: Set<String>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val dark = isSystemInDarkTheme()
-    val ids = listOf(TeamPrompts.LEADER) + team.members.map { it.id }
-    val current = selected.filter { it in ids }.toSet().ifEmpty { setOf(TeamPrompts.LEADER) }
-    fun toggle(id: String) {
-        val next = if (id in current) current - id else current + id
-        onChange(if (next.isEmpty() || next == setOf(TeamPrompts.LEADER)) emptySet() else next)
-    }
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("To", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        RecipientChip("Leader, this chat", teamLeaderColor(dark), TeamPrompts.LEADER in current) { toggle(TeamPrompts.LEADER) }
-        team.members.forEach { m ->
-            RecipientChip(m.name, teamColor(m.color, dark), m.id in current) { toggle(m.id) }
-        }
-        if (team.members.size > 1) RecipientChip("Everyone", MaterialTheme.colorScheme.primary, current.size == ids.size) {
-            onChange(if (current.size == ids.size) emptySet() else ids.toSet())
+    val ids = team.members.map { it.id }
+    val chosen = selected.filter { it == TeamPrompts.LEADER || it in ids }.toSet().ifEmpty { setOf(TeamPrompts.LEADER) }
+    val label = if (chosen.size == 1) "To " + (team.member(chosen.first())?.name ?: "Leader") else "To ${chosen.size}"
+    val shape = RoundedCornerShape(16.dp)
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Surface(
+            shape = shape, color = Color.Transparent,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.height(32.dp).clip(shape).clickable(onClick = onClick),
+        ) {
+            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                chosen.forEach { id ->
+                    val color = if (id == TeamPrompts.LEADER) teamLeaderColor(dark) else teamColor(team.member(id)?.color ?: 0, dark)
+                    Box(Modifier.padding(end = 4.dp).size(10.dp).background(color, CircleShape))
+                }
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 2.dp))
+            }
         }
     }
 }
 
+/** The send-to sheet: a tickable row for the leader and every member, with its agent and what it is doing; Everyone and Done. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RecipientChip(label: String, color: Color, on: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Surface(
-        shape = shape,
-        color = if (on) color.copy(alpha = 0.18f) else Color.Transparent,
-        border = BorderStroke(if (on) 2.dp else 1.dp, if (on) color else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.height(32.dp).clip(shape).clickable(onClick = onClick),
-    ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(color, CircleShape))
-            Text(label, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+fun TeamSendSheet(
+    team: TeamConfig,
+    selected: Set<String>,
+    states: Map<String, String>,
+    choices: List<TeamAgentChoice>,
+    leadProviderId: String?,
+    onChange: (Set<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val dark = isSystemInDarkTheme()
+    val scheme = MaterialTheme.colorScheme
+    val ids = listOf(TeamPrompts.LEADER) + team.members.map { it.id }
+    val current = selected.filter { it in ids }.toSet().ifEmpty { setOf(TeamPrompts.LEADER) }
+    fun set(next: Set<String>) = onChange(if (next.isEmpty() || next == setOf(TeamPrompts.LEADER)) emptySet() else next)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("Send to", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            ids.forEach { id ->
+                val member = team.member(id)
+                val color = if (member == null) teamLeaderColor(dark) else teamColor(member.color, dark)
+                val agent = choices.firstOrNull { it.providerId == (member?.providerId?.ifBlank { null } ?: leadProviderId.orEmpty()) }
+                val sub = if (member == null) "this chat" else listOfNotNull(agent?.name, member.model.takeIf { it.isNotBlank() }).joinToString(" · ")
+                val on = id in current
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clickable { set(if (on) current - id else current + id) }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).border(2.dp, if (on) color else scheme.outlineVariant, CircleShape).padding(5.dp)
+                        .background(if (on) color else Color.Transparent, CircleShape))
+                    Box(Modifier.padding(start = 12.dp).size(28.dp).background(color.copy(alpha = 0.25f), CircleShape).border(2.dp, color, CircleShape))
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(member?.name ?: "Leader", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (sub.isNotBlank()) Text(sub, fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    states[id]?.let { Text(it, fontSize = 11.sp, color = scheme.onSurfaceVariant) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { set(if (current.size == ids.size) emptySet() else ids.toSet()) }, Modifier.weight(1f).height(48.dp)) { Text("Everyone") }
+                Button(onClick = onDismiss, Modifier.weight(2f).height(48.dp)) { Text("Done") }
+            }
         }
     }
 }

@@ -384,6 +384,7 @@ private fun ChatScreenContent(
     LaunchedEffect(state.sessionId, teamKey) { viewModel.setTeamTo(emptySet()) }
     // The team bar and panel: in the lead's chat and in every member's chat.
     var teamPanel by remember { mutableStateOf(false) }
+    var teamSendSheet by remember { mutableStateOf(false) }
     val barLeadId = when {
         state.conversation.isChat -> null
         state.conversation.teamMember != null -> state.conversation.teamLead
@@ -977,7 +978,14 @@ private fun ChatScreenContent(
         goalStalled = false
         if (goalIdle) { kotlinx.coroutines.delay(2_500); goalStalled = true }
     }
-    LaunchedEffect(teamPanel) { if (teamPanel) viewModel.refreshTeamChoices() }
+    LaunchedEffect(teamPanel, teamSendSheet) { if (teamPanel || teamSendSheet) viewModel.refreshTeamChoices() }
+    val sendTeam = state.conversation.team
+    if (teamSendSheet && sendTeam != null) {
+        com.androidharness.app.ui.chat.components.TeamSendSheet(
+            team = sendTeam, selected = state.teamTo, states = barStates, choices = state.teamChoices,
+            leadProviderId = state.activeProvider?.id, onChange = viewModel::setTeamTo, onDismiss = { teamSendSheet = false },
+        )
+    }
     if (teamPanel && barTeam != null) {
         com.androidharness.app.ui.chat.components.TeamPanel(
             team = barTeam, states = barStates, answers = panelAnswers, choices = state.teamChoices, leadProviderId = state.activeProvider?.id,
@@ -3023,7 +3031,7 @@ private fun ChatScreenContent(
                         val routeTeam = state.conversation.team
                         if (routeTeam != null && routeTeam.members.isNotEmpty() && !state.conversation.isChat && state.conversation.teamMember == null &&
                             (composerText.isNotBlank() || state.teamTo.isNotEmpty())) {
-                            com.androidharness.app.ui.chat.components.TeamToRow(routeTeam, state.teamTo, viewModel::setTeamTo)
+                            com.androidharness.app.ui.chat.components.TeamToChip(routeTeam, state.teamTo, { teamSendSheet = true })
                         }
                         attachedResponse?.let { ref -> com.androidharness.app.ui.chat.rich.ResponseContextChip(ref.title) { attachedResponseJson = null } }
                         attachedConcept?.let { concept ->
