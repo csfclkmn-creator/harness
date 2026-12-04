@@ -33,6 +33,12 @@ data class ConversationConfig(
     /** Old nonempty per-chat instructions remain overrides; other chats inherit the app setting. */
     val useGlobalInstructions: Boolean = instructions.isBlank(),
     val agent: ChatAgentProfile? = null,
+    /** The team this chat leads, when the team switch is on. */
+    val team: TeamConfig? = null,
+    /** Set on a team member's own chat: the lead chat's id. Such chats stay out of the chat list. */
+    val teamLead: String? = null,
+    /** Set on a team member's own chat: the member's id in the lead's team. */
+    val teamMember: String? = null,
 ) {
     val isChat: Boolean get() = kind == ConversationKind.CHAT
 

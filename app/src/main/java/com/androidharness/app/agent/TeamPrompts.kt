@@ -1,0 +1,64 @@
+package com.androidharness.app.agent
+
+import com.androidharness.app.data.TeamConfig
+import com.androidharness.app.data.TeamMember
+
+/** The words a team's lead and members are given. Ported from buddy-android's Team.brief and Team.memberPrompt. */
+object TeamPrompts {
+    /** Marks a message the team lead sent to a member, so the member's chat shows who wrote it. */
+    const val FROM_LEAD = "[From the team lead] "
+
+    fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"
+
+    fun brief(t: TeamConfig): String {
+        val b = StringBuilder("[This chat has a team that you lead. ")
+        b.append(when (t.structure) {
+            TeamConfig.LEAD -> "Leader + workers: split a task into parts, give each worker its part (several at once in one team call), check their work and put it together."
+            TeamConfig.CHECK -> "Doer + checker: the doer does the work, the checker reviews it, and you pass the checker's findings back to the doer until it passes."
+            TeamConfig.DOERS -> "Doers with their own goals: give each doer its part of a task at the same time (one team call), then put their work together."
+            else -> "Pipeline: a task goes through the members in this order, one after another; give each the task with the reports of the ones before it, then answer the user from the last one."
+        })
+        b.append(" Members: ")
+        if (t.members.isEmpty()) b.append("none yet")
+        t.members.forEachIndexed { i, m ->
+            b.append(if (i > 0) "; " else "").append(i + 1).append(". ").append(m.name)
+            if (m.model.isNotBlank()) b.append(" (").append(m.model).append(")")
+            if (m.goal.isNotBlank()) b.append(": ").append(clip(m.goal, 300))
+        }
+        b.append(". Hand work to them with the team tool (to, message): each is an agent of its own that remembers what it did here before, so say only what is new. ")
+        b.append(when (t.workspace) {
+            TeamConfig.LOOK -> "Members only look things up and report: you make every change yourself. "
+            TeamConfig.SEP -> "Each member works in a folder of its own inside this chat's folder (its report says where): you bring the results together. "
+            else -> "Members work like you, in this chat's folder, on the same files: give them parts that don't clash. "
+        })
+        if (t.handoff.isNotBlank()) b.append("Hand-off: ").append(clip(t.handoff, 400)).append(". ")
+        if (t.rules.isNotBlank()) b.append("The team's rules (pass them on where they matter): ").append(clip(t.rules, 800)).append(". ")
+        b.append("A quick question you can answer yourself needs no member. The user can also write to members directly. " +
+            "For a part no member suits, add a member with the team tool (add); remove the ones you added and no longer need with team_change (remove). " +
+            "When a member's part changes (the user's plans did), rename it to fit and give it its new goal (team_change update: member, name, goal). " +
+            "Other changes to the team (team_change) only when the user asks for them.]\n\n")
+        return b.toString()
+    }
+
+    fun memberPrompt(t: TeamConfig, m: TeamMember): String {
+        val look = t.workspace == TeamConfig.LOOK
+        val others = t.members.filter { it.id != m.id }.joinToString(", ") { it.name }
+        return "You are \"${m.name}\", a member of a team of agents in a chat in this app. The chat's own agent leads the team" +
+            (if (others.isNotEmpty()) "; the other members: $others" else "") + ". Messages come to you from the leader or from the user, " +
+            "again and again while the team lasts: you remember what you did before.\n" +
+            (if (m.goal.isBlank()) "" else "What you are for: ${m.goal}\n") +
+            (if (look) "- Only look things up. Never send, post, buy, pay, book, delete, install or change settings, and don't sign in anywhere. " +
+                "Do not create or change files in the workspace. If your part needs one of those, say what should be done.\n"
+            else "- You work like the chat's agent: you may make and change things. What you send, post, buy or delete comes to the user on a card first, in your name.\n") +
+            "- You can't ask the user questions: where something is unclear, decide sensibly and say what you assumed.\n" +
+            "- You have no phone screen: use the browser tools for anything visual.\n" +
+            (if (look) "- Files: read what you need and change nothing.\n"
+            else if (t.workspace == TeamConfig.SEP) "- Files: work only in a folder of your own, team/${folderName(m)} inside the chat's folder (create it first). " +
+                "Read the rest of the chat's folder as needed and leave it as it is. Name in your answer every file you made or changed, with its path.\n"
+            else "- Files: you work in the chat's own folder, where the others work too: change only what your part is about, and name in your answer every file you made or changed.\n") +
+            (if (t.rules.isBlank()) "" else "- The team's rules: ${t.rules}\n") +
+            "- Answer shortly, for the one who wrote: what you did or found, what is left, and nothing else.\n\n"
+    }
+
+    fun folderName(m: TeamMember) = m.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { m.id }
+}

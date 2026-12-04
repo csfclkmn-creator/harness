@@ -330,6 +330,8 @@ class AgentEngine(
         resolveSubagentModel: (suspend (String) -> SubagentModelResolution)? = null,
         repoMapEnabled: Boolean = true,
         pinnedInstructions: String = "",
+        /** Appended to the Code system prompt: a team lead's brief or a team member's instructions. */
+        extraSystemPrompt: String = "",
         durableEvent: (suspend (AgentEvent) -> Unit)? = null,
         conversation: com.androidharness.app.data.ConversationConfig = com.androidharness.app.data.ConversationConfig(),
         searchDepth: com.androidharness.app.data.SearchDepth = com.androidharness.app.data.SearchDepth.AUTO,
@@ -409,7 +411,8 @@ class AgentEngine(
                 suppliedMemories = memories.map { com.androidharness.app.core.SuppliedMemory(it.id, it.text) }
             } else systemPrompt(workspace, mode, fullAccess = fullAccess, repoMapEnabled = repoMapEnabled, sessionId = sessionId, memoryQuery = memoryQuery, memoryAllowed = conversation.personalizationEnabled,
                 memoryChars = memoryChars(), countMemoryUse = countMemoryUse()) +
-                (if (pinnedInstructions.isBlank()) "" else "\n\nPinned user instructions:\n$pinnedInstructions") + startNotes
+                (if (pinnedInstructions.isBlank()) "" else "\n\nPinned user instructions:\n$pinnedInstructions") +
+                (if (extraSystemPrompt.isBlank()) "" else "\n\n$extraSystemPrompt") + startNotes
         var systemPrompt = runSystemPrompt(false)
         var promptSandboxOff = false
         val memoryOn = universalMemory?.isEnabled(sessionId) == true && conversation.personalizationEnabled

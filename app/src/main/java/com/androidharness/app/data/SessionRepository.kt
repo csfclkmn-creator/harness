@@ -67,7 +67,18 @@ class SessionRepository(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, ChatMessage>>?): Boolean = size > 512
     }
 
-    val sessions: Flow<List<SessionEntity>> = db.dao().sessionsFlow()
+    /** Every chat, including the private chats of team members. */
+    val allSessions: Flow<List<SessionEntity>> = db.dao().sessionsFlow()
+
+    /** The chat list: a team member's own chat stays out of it and is opened from its lead's team sheet. */
+    val sessions: Flow<List<SessionEntity>> = allSessions.map { list -> list.filterNot(::isTeamMemberChat) }
+
+    private fun isTeamMemberChat(s: SessionEntity) = s.conversationJson?.contains("\"teamMember\":\"") == true
+
+    /** The chats of the members of the team that [leadId] leads. */
+    suspend fun teamMemberSessions(leadId: String): List<SessionEntity> = db.dao().allSessions().filter {
+        isTeamMemberChat(it) && ConversationConfig.decode(it.conversationJson).teamLead == leadId
+    }
 
     fun messagesFlow(sessionId: String): Flow<List<ChatMessage>> =
         db.dao().messagesFlow(sessionId).map { list ->
@@ -931,7 +942,12 @@ class SessionRepository(
 
     /** Delete the selected histories together, then collect images no remaining chat uses. */
     suspend fun deleteSessions(sessions: List<SessionEntity>) {
-        val targets = sessions.distinctBy { it.id }
+        // Deleting a lead deletes the chats of its team members with it.
+        val leads = sessions.map { it.id }.toSet()
+        val members = if (leads.isEmpty()) emptyList() else db.dao().allSessions().filter {
+            isTeamMemberChat(it) && ConversationConfig.decode(it.conversationJson).teamLead in leads
+        }
+        val targets = (sessions + members).distinctBy { it.id }
         if (targets.isEmpty()) return
         val names = targets.map { originalNames(it.id) }
         val originals = if (names.any { it == null }) null else names.filterNotNull().flatten().toSet()

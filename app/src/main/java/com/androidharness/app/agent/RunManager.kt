@@ -77,6 +77,28 @@ class RunManager(
     val remoteCompletions = RunCompletionStore(java.io.File(context.filesDir, "telegram/run-completions"))
     private val followUps = RunFollowUps(controls)
 
+    /** Runs the members of chats that lead a team. */
+    val team: TeamCoordinator by lazy { TeamCoordinator(this, sessions, workspace, settings, providers) }
+
+    /** Shows a team member's approval card in its lead's chat, when the lead has none open. */
+    internal fun showApproval(sessionId: String, request: ApprovalRequest): Boolean {
+        val live = stateOf(sessionId)
+        while (true) {
+            val current = live.value
+            if (current.pendingApproval != null || current.turnId == null) return false
+            if (live.compareAndSet(current, current.copy(pendingApproval = request))) return true
+        }
+    }
+
+    internal fun clearApproval(sessionId: String, request: ApprovalRequest) {
+        val live = stateOf(sessionId)
+        while (true) {
+            val current = live.value
+            if (current.pendingApproval !== request) return
+            if (live.compareAndSet(current, current.copy(pendingApproval = null))) return
+        }
+    }
+
     /** Live, per-session run state the UI mirrors. */
     data class LiveRunState(
         val sessionId: String,
@@ -510,6 +532,11 @@ class RunManager(
             "This chat's model is no longer available. Choose another model in the picker."
         }
         val conversation = com.androidharness.app.data.ConversationConfig.decode(sessions.session(sid)?.conversationJson)
+        if (!subagentContinuation) team.userSpoke(sid)
+        // A team lead gets the team tools and its brief, a team member its instructions (Code chats only, never in Plan mode).
+        val leadsTeam = !conversation.isChat && conversation.team != null && conversation.teamMember == null && mode == AgentMode.ACT
+        if (leadsTeam) team.remember(sid, TeamRunSettings(config, apiKey, maxOutputTokens, maxContextTokens, thinking, maxIterations))
+        val teamPrompt = if (conversation.isChat || (!leadsTeam && conversation.teamMember == null)) "" else team.systemPrompt(sid, conversation)
         // A llama.cpp server holds only what it was started with, whatever the settings say.
         val serverContext = com.androidharness.app.llm.ServerContext.tokens(runConfig, apiKey)
         val catalogContext = providers.catalogs.first()[runConfig.id]?.firstOrNull { it.id == runConfig.model }?.contextTokens
@@ -712,12 +739,14 @@ class RunManager(
                     maxIterations = maxIterations,
                     // Connected MCP servers ride into this run; a failing
                     // server must never block the run itself.
-                    extraTools = if (conversation.isChat || runWorkspace is ChatWorkspaceFs) emptyList() else mcp?.activeTools(runWorkspace, loadedConfiguration, settings.settings.first().permissionMode, "$sid:$turnId").orEmpty(),
+                    extraTools = (if (conversation.isChat || runWorkspace is ChatWorkspaceFs) emptyList() else mcp?.activeTools(runWorkspace, loadedConfiguration, settings.settings.first().permissionMode, "$sid:$turnId").orEmpty()) +
+                        (if (leadsTeam) com.androidharness.app.tools.teamTools(team, sid) else emptyList()),
                     projectConfiguration = projectConfiguration,
                     pluginsApproved = projectToolsApproved,
                     resolveSubagentModel = modelResolver::resolve,
                     repoMapEnabled = repoMapOn,
                     pinnedInstructions = record.pins,
+                    extraSystemPrompt = teamPrompt,
                     subagentRuns = subagents,
                     steering = steeringInbox(sid, turnId),
                     durableEvent = { event ->
@@ -1271,6 +1300,7 @@ class RunManager(
     }
 
     fun stop(sessionId: String) {
+        team.leadStopped(sessionId)
         stoppedSubagentSessions += sessionId
         subagentFollowUps.remove(sessionId)?.cancel()
         subagents.stopSession(sessionId)

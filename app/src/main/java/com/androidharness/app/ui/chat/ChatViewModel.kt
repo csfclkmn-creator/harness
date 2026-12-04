@@ -214,6 +214,8 @@ data class ChatUiState(
     val modeToast: String? = null,
     /** Non-null while the /goal sheet is open; the text fills its goal field when no goal is set. */
     val goalSheetDraft: String? = null,
+    /** True while the team sheet is open. */
+    val teamSheetOpen: Boolean = false,
     /** Workspace .harness/mcp.json server names awaiting user approval before a run. */
     val pendingWorkspaceMcp: List<com.androidharness.app.tools.mcp.TrustPrompt>? = null,
     /** Fetched model catalogs per provider id. */
@@ -593,7 +595,7 @@ class ChatViewModel(
 
         // Session title + usage ride the sessions flow.
         viewModelScope.launch {
-            combine(c.sessions.sessions, sessionIdFlow) { list, sid ->
+            combine(c.sessions.allSessions, sessionIdFlow) { list, sid ->
                 list.firstOrNull { it.id == sid }
             }.collect { s ->
                 if (s != null) {
@@ -1051,6 +1053,30 @@ class ChatViewModel(
     }
 
     fun openGoalSheet(draft: String = "") = _state.update { it.copy(goalSheetDraft = draft) }
+
+    fun openTeamSheet() {
+        if (_state.value.sessionId == null) _state.update { it.copy(error = "Send a first message, then set up this chat's team.") }
+        else _state.update { it.copy(teamSheetOpen = true) }
+    }
+
+    fun dismissTeamSheet() = _state.update { it.copy(teamSheetOpen = false) }
+
+    fun saveTeam(team: com.androidharness.app.data.TeamConfig?) {
+        val sid = _state.value.sessionId ?: return
+        viewModelScope.launch {
+            try { c.runManager.team.saveDraft(sid, team) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { _state.update { it.copy(error = e.message ?: "The team could not be saved.") } }
+        }
+    }
+
+    fun openTeamMemberChat(memberId: String, open: (String) -> Unit) {
+        val sid = _state.value.sessionId ?: return
+        viewModelScope.launch {
+            val chat = c.runManager.team.memberChat(sid, memberId)
+            if (chat != null) open(chat) else _state.update { it.copy(error = "This member has not been given any work yet.") }
+        }
+    }
 
     fun dismissGoalSheet() = _state.update { it.copy(goalSheetDraft = null) }
 

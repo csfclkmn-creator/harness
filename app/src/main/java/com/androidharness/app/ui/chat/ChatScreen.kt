@@ -956,6 +956,14 @@ private fun ChatScreenContent(
         goalStalled = false
         if (goalIdle) { kotlinx.coroutines.delay(2_500); goalStalled = true }
     }
+    if (state.teamSheetOpen) {
+        com.androidharness.app.ui.chat.components.TeamSheet(
+            team = state.conversation.team,
+            onSave = viewModel::saveTeam,
+            onOpenMember = { id -> viewModel.openTeamMemberChat(id) { chat -> viewModel.dismissTeamSheet(); onNavigateToSession(chat) } },
+            onDismiss = viewModel::dismissTeamSheet,
+        )
+    }
     state.goalSheetDraft?.let { draft ->
         com.androidharness.app.ui.chat.components.GoalSheet(
             goal = state.taskControl.goal,
@@ -2973,6 +2981,7 @@ private fun ChatScreenContent(
                     onClearSkill = { attachedSkill = null },
                     onSend = { sendComposer(null) },
                     onSendSteered = if (state.conversation.isChat) null else { mode -> sendComposer(mode) },
+                    onTeam = if (state.conversation.isChat || state.conversation.teamMember != null) null else viewModel::openTeamSheet,
                     onSchedule = if (state.conversation.isChat) null else fun() {
                         currentProject?.let { project ->
                             scheduleDraft = com.androidharness.app.automation.AutomationTask(

@@ -92,6 +92,7 @@ import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
@@ -198,6 +199,7 @@ internal fun MessageComposer(
     hasAttachments: Boolean = false,
     sendAllowed: Boolean = true,
     onSchedule: (() -> Unit)? = null,
+    onTeam: (() -> Unit)? = null,
     scheduleUnavailableReason: String? = null,
     chatOnly: Boolean = false,
     /** Shown beside the queue button while busy: ask the typed text as a /btw side question. */
@@ -355,6 +357,7 @@ internal fun MessageComposer(
                 onPickImage = onAttachImage,
                 onPickFile = onAttachFile,
                 onSchedule = onSchedule,
+                onTeam = onTeam,
                 scheduleUnavailableReason = scheduleUnavailableReason,
                 onLiveMode = onLiveMode,
                 autoSendEnabled = autoSendEnabled,
@@ -991,6 +994,7 @@ private fun ComposerLeadingButton(
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
     onSchedule: (() -> Unit)?,
+    onTeam: (() -> Unit)? = null,
     scheduleUnavailableReason: String?,
     onLiveMode: (() -> Unit)?,
     autoSendEnabled: Boolean = false,
@@ -1060,6 +1064,13 @@ private fun ComposerLeadingButton(
                     onPickFile()
                 },
             )
+            if (onTeam != null) {
+                DropdownMenuItem(
+                    text = { Text("Team") },
+                    leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) },
+                    onClick = { expanded = false; onTeam() },
+                )
+            }
             if (onToggleAutoSend != null && autoSendShowInPlus) {
                 androidx.compose.material3.HorizontalDivider()
                 DropdownMenuItem(
