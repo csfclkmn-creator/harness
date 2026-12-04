@@ -556,7 +556,10 @@ class RunManager(
         // A chat with no team can still propose one (team_start): the user sets it up and starts it.
         val mayProposeTeam = !conversation.isChat && conversation.team == null && conversation.teamMember == null && mode == AgentMode.ACT
         if (leadsTeam || mayProposeTeam) team.remember(sid, TeamRunSettings(config, apiKey, maxOutputTokens, maxContextTokens, thinking, maxIterations))
-        val teamPrompt = if (conversation.isChat || (!leadsTeam && conversation.teamMember == null)) "" else team.systemPrompt(sid, conversation)
+        val teamText = if (conversation.isChat || (!leadsTeam && conversation.teamMember == null)) "" else team.systemPrompt(sid, conversation)
+        // A member's instructions are its system prompt; a lead's brief and digest go in front of its user message (buddy-android).
+        val teamPrompt = if (leadsTeam) "" else teamText
+        val leadBrief = if (leadsTeam) teamText else ""
         // A llama.cpp server holds only what it was started with, whatever the settings say.
         val serverContext = com.androidharness.app.llm.ServerContext.tokens(runConfig, apiKey)
         val catalogContext = providers.catalogs.first()[runConfig.id]?.firstOrNull { it.id == runConfig.model }?.contextTokens
@@ -768,6 +771,7 @@ class RunManager(
                     repoMapEnabled = repoMapOn,
                     pinnedInstructions = record.pins,
                     extraSystemPrompt = teamPrompt,
+                    leadBrief = leadBrief,
                     subagentRuns = subagents,
                     steering = steeringInbox(sid, turnId),
                     durableEvent = { event ->

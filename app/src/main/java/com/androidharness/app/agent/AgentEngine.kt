@@ -332,6 +332,8 @@ class AgentEngine(
         pinnedInstructions: String = "",
         /** Appended to the Code system prompt: a team lead's brief or a team member's instructions. */
         extraSystemPrompt: String = "",
+        /** A team lead's brief and digest: put in front of the user's latest message each turn, as buddy-android does (Team.brief). */
+        leadBrief: String = "",
         durableEvent: (suspend (AgentEvent) -> Unit)? = null,
         conversation: com.androidharness.app.data.ConversationConfig = com.androidharness.app.data.ConversationConfig(),
         searchDepth: com.androidharness.app.data.SearchDepth = com.androidharness.app.data.SearchDepth.AUTO,
@@ -441,6 +443,10 @@ class AgentEngine(
             .let { if (conversation.isChat) it else ImageWorkspaceNotes.annotate(it) }
         val working = (if (conversation.isChat && imageCapable)
             ChatImageContext.attach(resolvedHistory, resolve = imageStore::resolve, load = imageStore::remoteImage) else resolvedHistory).toMutableList()
+        if (leadBrief.isNotBlank()) {
+            val at = working.indexOfLast { it.role == Role.USER }
+            if (at >= 0) working[at] = working[at].copy(text = leadBrief.trimEnd() + "\n\n" + working[at].text)
+        }
         // If active model is known to be text-only, strip image data upfront
         if (!localChat && !imageCapable) {
             val sanitized = ContextHygiene.stripImages(working, textFor = imageTextFor(working))
