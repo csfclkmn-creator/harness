@@ -200,6 +200,9 @@ fun TeamSheet(
     onOpenMember: (memberId: String) -> Unit,
     onDismiss: () -> Unit,
     fromMessage: Boolean = false,
+    /** The chat's own model, which is the leader's, and how to change it (the chat's model picker). */
+    leadModel: String? = null,
+    onLeadModel: ((providerId: String, model: String?) -> Unit)? = null,
 ) {
     val others = choices.filter { it.signedIn && it.providerId != leadProviderId }.map { it.providerId to it.models.firstOrNull().orEmpty() }
     var draft by remember { mutableStateOf(team ?: saved ?: TeamConfig.preset(TeamConfig.LEAD, others)) }
@@ -293,8 +296,12 @@ fun TeamSheet(
                 lead = {
                     NodeCard(
                         modifier = Modifier, name = "Leader", color = if (dark) LeaderDark else LeaderLight, sub = "this chat", leader = true,
-                        agentShown = leadName, agentOptions = emptyList(), onAgent = {}, agentEnabled = false,
-                        modelShown = leadChoice?.models?.firstOrNull() ?: "Default", modelOptions = emptyList(), onModel = {}, modelEnabled = false,
+                        agentShown = leadName,
+                        agentOptions = choices.map { Triple(it.providerId, if (it.signedIn) it.name else "${it.name} (not signed in)", it.signedIn) },
+                        onAgent = { id -> onLeadModel?.invoke(id, null) }, agentEnabled = onLeadModel != null,
+                        modelShown = leadModel?.takeIf { it.isNotBlank() } ?: leadChoice?.models?.firstOrNull() ?: "Default",
+                        modelOptions = leadChoice?.models.orEmpty().map { Triple(it, it, true) },
+                        onModel = { id -> onLeadModel?.invoke(leadProviderId.orEmpty(), id) }, modelEnabled = onLeadModel != null,
                         onRename = null, onRemove = null, extra = null,
                     )
                 },
