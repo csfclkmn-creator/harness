@@ -24,7 +24,10 @@ object TeamPrompts {
     /** Which recipient stands for the lead chat's own agent in the recipient chooser. */
     const val LEADER = "*lead"
 
-    fun isShownOnly(text: String) = text.startsWith(NOTE_PREFIX) || text.startsWith(TO_PREFIX)
+    /** A line in the lead's chat saying the team was switched on, changed or off (never sent to the model). */
+    const val EVENT_PREFIX = "[team-event] "
+
+    fun isShownOnly(text: String) = text.startsWith(NOTE_PREFIX) || text.startsWith(TO_PREFIX) || text.startsWith(EVENT_PREFIX)
 
     fun to(names: List<String>, text: String): String = "$TO_PREFIX${names.joinToString(", ") { it.replace('\n', ' ') }}\n$text"
 

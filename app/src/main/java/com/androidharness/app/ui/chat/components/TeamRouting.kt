@@ -89,3 +89,11 @@ fun TeamToCard(text: String) {
         }
     }
 }
+
+/** "Team on: ...", "Team changed: ..." or "Team off" in the lead's chat. [text] starts with TeamPrompts.EVENT_PREFIX. */
+@Composable
+fun TeamEventLine(text: String) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(text.removePrefix(TeamPrompts.EVENT_PREFIX), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

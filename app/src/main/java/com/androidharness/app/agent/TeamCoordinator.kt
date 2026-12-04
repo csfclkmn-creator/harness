@@ -118,6 +118,17 @@ class TeamCoordinator(
         val before = team(leadId)
         update(leadId) { cur -> draft?.copy(members = draft.members.map { m -> m.copy(seen = cur?.member(m.id)?.seen ?: 0) }) }
         if (draft != null) before?.members?.filter { o -> draft.members.none { it.id == o.id } }?.forEach { removeMember(leadId, it.id) }
+        val names = draft?.members?.joinToString(", ") { it.name }.orEmpty()
+        val event = when {
+            before == null && draft != null -> "Team on: $names"
+            before != null && draft == null -> "Team off"
+            before != null && draft != null && (before.structure != draft.structure || before.workspace != draft.workspace ||
+                before.handoff != draft.handoff || before.rules != draft.rules ||
+                before.members.map { listOf(it.id, it.name, it.goal, it.providerId, it.model) } != draft.members.map { listOf(it.id, it.name, it.goal, it.providerId, it.model) }) ->
+                "Team changed: $names"
+            else -> null
+        }
+        if (event != null) sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.EVENT_PREFIX + event))
         // A team switched on goes on with the task the chat was working on.
         if (before == null && draft != null) kickoff(leadId)
     }
