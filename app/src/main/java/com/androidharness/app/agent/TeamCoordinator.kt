@@ -292,10 +292,14 @@ class TeamCoordinator(
 
     suspend fun stopMember(leadId: String, names: List<String>): String {
         val t = requireNotNull(team(leadId)) { "This chat has no team." }
-        return names.joinToString("\n") { n ->
-            val m = t.byName(n) ?: return@joinToString "No member named \"$n\"."
-            memberChat(leadId, m.id)?.takeIf(::isBusy)?.let { runs.stop(it); "Stopped ${m.name}." } ?: "${m.name} is not working."
+        val lines = mutableListOf<String>()
+        for (n in names) {
+            val m = t.byName(n)
+            if (m == null) { lines += "No member named \"$n\"."; continue }
+            val chat = memberChat(leadId, m.id)?.takeIf(::isBusy)
+            if (chat == null) lines += "${m.name} is not working." else { runs.stop(chat); lines += "Stopped ${m.name}." }
         }
+        return lines.joinToString("\n")
     }
 
     /** A message from anywhere but the team itself: the lead may carry on again. */
