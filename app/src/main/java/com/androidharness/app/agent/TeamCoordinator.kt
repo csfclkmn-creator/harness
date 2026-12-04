@@ -67,6 +67,8 @@ class TeamCoordinator(
     /** Member chats a team call is waiting for right now, and how many of their messages the lead heard that way. */
     private val awaited: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val heard = ConcurrentHashMap<String, Int>()
+    /** Member chats running on something the user said to them directly: the lead hears of it through its digest, it does not carry on. */
+    private val direct: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val notes = ConcurrentHashMap<String, MutableList<NoteItem>>()
     /** How many after-member jobs (notes, carry-on) are still going for a lead. */
     private val afterJobs = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
@@ -241,7 +243,7 @@ class TeamCoordinator(
             for (msg in messages.drop(from)) {
                 if (msg.role == Role.USER) {
                     fromLead = msg.text.startsWith(TeamPrompts.FROM_LEAD)
-                    if (!fromLead) b.append("- The user to ").append(m.name).append(": ").append(TeamPrompts.clip(msg.text, 1500)).append('\n')
+                    if (!fromLead) b.append("- The user to ").append(m.name).append(": ").append(TeamPrompts.clip(msg.text.removePrefix(TeamPrompts.DIRECT), 1500)).append('\n')
                 } else if (msg.role == Role.ASSISTANT && msg.text.isNotBlank() && msg.toolCalls.isEmpty()) {
                     b.append("- ").append(m.name).append(if (msg.isError) " failed" else " answered")
                         .append(if (fromLead) " (to you): " else " (to the user): ").append(TeamPrompts.clip(msg.text, 3000)).append('\n')
@@ -303,6 +305,39 @@ class TeamCoordinator(
         val started = targets.map { m -> m to start(leadId, t, m, message) }
         return if (wait) report(leadId, started) else
             "Told ${targets.joinToString { it.name }}; they work on it. Their answers come to you when they are done."
+    }
+
+    /**
+     * The user wrote to members directly (the recipient chooser). A member that is working takes it as a note for its next step;
+     * an idle one starts on it. Returns what went wrong, or null when it went out. Ported from Team.tell in buddy-android.
+     */
+    suspend fun userTell(leadId: String, memberIds: List<String>, text: String, hasFiles: Boolean, showCard: Boolean): String? {
+        val t = team(leadId) ?: return "This chat has no team."
+        val targets = memberIds.distinct().mapNotNull { t.member(it) }
+        if (targets.isEmpty()) return "Choose who the message goes to."
+        if (hasFiles) return "Attachments go to the leader only. Choose the leader, or send without attachments."
+        val run = leadSettings[leadId]
+            ?: return "Send the leader a message first: the team runs on the agent this chat last worked with."
+        // Every member must be able to run before anything is sent.
+        val resolved = try { targets.associate { m -> m.id to resolve(run, m) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { return e.message ?: "A member could not start." }
+        userSpoke(leadId)
+        if (showCard) sessions.addMessage(leadId, ChatMessage(role = Role.SYSTEM, text = TeamPrompts.to(targets.map { it.name }, text)))
+        val words = TeamPrompts.DIRECT + text
+        for (m in targets) {
+            try {
+                val chat = ensureChat(leadId, m)
+                if (isBusy(chat)) { runs.inject(chat, words); continue }
+                val (provider, key) = resolved.getValue(m.id)
+                placeMember(leadId, t, m, chat)
+                direct += chat
+                try { launchMember(leadId, m, chat, sessions.messages(chat).size, words, provider, key, run) }
+                catch (e: Exception) { direct -= chat; throw e }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { return "${m.name}: ${e.message ?: "could not start"}" }
+        }
+        return null
     }
 
     /** Waits for every member that is working; returns their answers. */
@@ -396,12 +431,13 @@ class TeamCoordinator(
         val live = runs.live(chat).value
         val size = sessions.messages(chat).size
         val text = answerText(chat, before)
-        if (live.cancelled && text == null) { afterMember(leadId); return }
+        if (live.cancelled && text == null) { direct -= chat; afterMember(leadId); return }
         val said = text ?: live.error?.let { "failed: $it" }
         if (said != null) notes.getOrPut(leadId) { mutableListOf() }.let { list -> synchronized(list) {
             list.add(NoteItem(m, if (text != null && live.error != null) "$text\n(failed: ${live.error})" else said, size, chat))
         } }
-        if (chat !in awaited && (heard[chat] ?: -1) < size) unheard.getOrPut(leadId) { ConcurrentHashMap.newKeySet<String>() }.add(chat)
+        val wasDirect = direct.remove(chat)
+        if (!wasDirect && chat !in awaited && (heard[chat] ?: -1) < size) unheard.getOrPut(leadId) { ConcurrentHashMap.newKeySet<String>() }.add(chat)
         afterMember(leadId)
     }
 

@@ -102,6 +102,9 @@ fun TeamNoteCard(text: String) {
 private val LeaderDark = Color(0xFFE89B7F)
 private val LeaderLight = Color(0xFFB4502E)
 
+/** The leader's colour in a team, from buddy-android. */
+fun teamLeaderColor(dark: Boolean): Color = if (dark) LeaderDark else LeaderLight
+
 private fun shapeLabel(s: String) = when (s) {
     TeamConfig.LEAD -> "Leader + workers"
     TeamConfig.PIPE -> "Pipeline"

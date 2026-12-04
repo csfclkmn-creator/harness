@@ -379,6 +379,9 @@ private fun ChatScreenContent(
     // user last typed. composerText mirrors value.text for the readers.
     var composerValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     val composerText = composerValue.text
+    // The recipients go back to the leader only when the team itself changes, not after each send (buddy-android).
+    val teamKey = state.conversation.team?.members?.joinToString(",") { it.id }
+    LaunchedEffect(state.sessionId, teamKey) { viewModel.setTeamTo(emptySet()) }
     // The "/" menu follows the word under the cursor, so a command works anywhere in the message.
     val slashMenu = remember(composerValue.text, composerValue.selection) {
         SlashCommands.menuQuery(composerValue.text, composerValue.selection.end)
@@ -2575,6 +2578,10 @@ private fun ChatScreenContent(
                                     indexedItem(key = "message-$messageKey-team", contentType = ChatListContentType.System) {
                                         com.androidharness.app.ui.chat.components.TeamNoteCard(message.text)
                                     }
+                                } else if (message.text.startsWith(com.androidharness.app.agent.TeamPrompts.TO_PREFIX)) {
+                                    indexedItem(key = "message-$messageKey-teamto", contentType = ChatListContentType.System) {
+                                        com.androidharness.app.ui.chat.components.TeamToCard(message.text)
+                                    }
                                 } else if (message.text.startsWith(com.androidharness.app.agent.ContextHygiene.COMPACTION_NOTICE_PREFIX)) {
                                     indexedItem(key = "message-$messageKey-system", contentType = ChatListContentType.System) {
                                         Box(Modifier.animateItem(fadeInSpec = fastEffectsSpec(), placementSpec = null, fadeOutSpec = null)) {
@@ -2961,6 +2968,11 @@ private fun ChatScreenContent(
                     chatOnly = state.conversation.isChat,
                     sendAllowed = viewModel.attachmentBlockReason() == null,
                     attachments = {
+                        val routeTeam = state.conversation.team
+                        if (routeTeam != null && routeTeam.members.isNotEmpty() && !state.conversation.isChat && state.conversation.teamMember == null &&
+                            (composerText.isNotBlank() || state.teamTo.isNotEmpty())) {
+                            com.androidharness.app.ui.chat.components.TeamToRow(routeTeam, state.teamTo, viewModel::setTeamTo)
+                        }
                         attachedResponse?.let { ref -> com.androidharness.app.ui.chat.rich.ResponseContextChip(ref.title) { attachedResponseJson = null } }
                         attachedConcept?.let { concept ->
                             com.androidharness.app.ui.chat.components.ConceptAttachmentChip(concept) { attachedConceptJson = null }

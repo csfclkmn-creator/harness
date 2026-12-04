@@ -161,14 +161,14 @@ class SessionRepository(
                 m.toolCalls.forEach { innerCallIds += it.id }
             }
         }
-        val hasTeamNotes = any { it.role == Role.SYSTEM && it.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX) }
+        val hasTeamNotes = any { it.role == Role.SYSTEM && com.androidharness.app.agent.TeamPrompts.isShownOnly(it.text) }
         if (innerCallIds.isEmpty() && !hasTeamNotes && none { it.role == Role.ASSISTANT && it.toolCallId != null }) {
             return this
         }
         return filter { m ->
             when {
                 // a team member's answer shown in the chat: the model hears it through its tool result and prompt instead
-                m.role == Role.SYSTEM && m.text.startsWith(com.androidharness.app.agent.TeamPrompts.NOTE_PREFIX) -> false
+                m.role == Role.SYSTEM && com.androidharness.app.agent.TeamPrompts.isShownOnly(m.text) -> false
                 m.role == Role.ASSISTANT && m.toolCallId != null -> false
                 m.role == Role.TOOL && m.toolCallId in innerCallIds -> false
                 else -> true

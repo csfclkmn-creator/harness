@@ -15,6 +15,19 @@ object TeamPrompts {
     const val KICKOFF = "The user set up the team (it is in the brief above) and started it. " +
         "Carry on now with what they asked for before the setup, with the team: they won't say it again."
 
+    /** A message the user wrote to members directly, shown in the lead's chat (never sent to the model): "[team-to] Names", then the words. */
+    const val TO_PREFIX = "[team-to] "
+
+    /** Starts what the user said to a member directly, so the member's chat shows who wrote it. */
+    const val DIRECT = "[From the user, directly]\n"
+
+    /** Which recipient stands for the lead chat's own agent in the recipient chooser. */
+    const val LEADER = "*lead"
+
+    fun isShownOnly(text: String) = text.startsWith(NOTE_PREFIX) || text.startsWith(TO_PREFIX)
+
+    fun to(names: List<String>, text: String): String = "$TO_PREFIX${names.joinToString(", ") { it.replace('\n', ' ') }}\n$text"
+
     fun note(m: TeamMember, text: String): String = "$NOTE_PREFIX${m.color}] ${m.name.replace('\n', ' ')}\n$text"
 
     fun clip(text: String, max: Int) = if (text.length <= max) text else text.take(max).trimEnd() + "…"

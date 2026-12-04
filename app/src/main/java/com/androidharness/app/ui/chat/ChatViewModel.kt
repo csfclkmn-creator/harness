@@ -216,6 +216,8 @@ data class ChatUiState(
     val goalSheetDraft: String? = null,
     /** True while the team sheet is open. */
     val teamSheetOpen: Boolean = false,
+    /** Who the next message goes to in a team chat: TeamPrompts.LEADER and member ids; empty means the leader. */
+    val teamTo: Set<String> = emptySet(),
     /** A team the lead proposed (team_start), filled into the team sheet. */
     val teamProposal: com.androidharness.app.data.TeamConfig? = null,
     /** Agents a team member can run on, loaded when the team sheet opens. */
@@ -877,7 +879,7 @@ class ChatViewModel(
 
     /** True when the composer can consume the draft, including local commands and queued messages. */
     /** [steering] is the pick from holding send while the agent works; null follows Settings. */
-    fun send(typedText: String, steering: SteeringMode? = null): Boolean {
+    fun send(typedText: String, steering: SteeringMode? = null, routed: Boolean = false): Boolean {
         // "fix the build /goal" works like "/goal fix the build". Chat mode only knows /btw.
         val moved = SlashCommands.moveTrailingCommand(typedText)
         val rawText = if (!_state.value.conversation.isChat || SlashCommands.isSideQuestion(moved)) moved else typedText
@@ -902,6 +904,35 @@ class ChatViewModel(
             )
         } else {
             SlashCommands.Result(SlashCommands.Kind.PLAIN, agentText = trimmed)
+        }
+
+        // In a team chat the message may go to members: the leader as usual, a member through the coordinator.
+        val team0 = _state.value.conversation.team
+        val teamSid = sessionId
+        if (!routed && resolved.kind == SlashCommands.Kind.PLAIN && team0 != null && teamSid != null &&
+            !_state.value.conversation.isChat && _state.value.conversation.teamMember == null) {
+            val picked = _state.value.teamTo.filter { it == com.androidharness.app.agent.TeamPrompts.LEADER || team0.member(it) != null }.toSet()
+            val memberIds = picked.filter { it != com.androidharness.app.agent.TeamPrompts.LEADER }
+            if (memberIds.isNotEmpty()) {
+                val hasFiles = _state.value.fileAttachments.isNotEmpty() || _state.value.attachments.isNotEmpty()
+                if (hasFiles) {
+                    _state.update { it.copy(error = "Attachments go to the leader only. Choose the leader, or send without attachments.") }
+                    return false
+                }
+                val toLeader = com.androidharness.app.agent.TeamPrompts.LEADER in picked
+                val words = resolved.agentText?.ifBlank { null } ?: trimmed
+                viewModelScope.launch {
+                    val err = try { c.runManager.team.userTell(teamSid, memberIds, words, hasFiles = false, showCard = !toLeader) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { e.message ?: "The message could not be sent." }
+                    if (err != null) _state.update { it.copy(error = "Not sent. $err") }
+                    else if (toLeader) {
+                        val names = memberIds.mapNotNull { team0.member(it)?.name }.joinToString(", ")
+                        send("$trimmed\n\n[This also went to $names directly; they answer in this chat under their own names.]", steering, routed = true)
+                    }
+                }
+                return true
+            }
         }
 
         when (resolved.kind) {
@@ -1074,6 +1105,8 @@ class ChatViewModel(
             _state.update { it.copy(teamSheetOpen = true, teamChoices = choices) }
         }
     }
+
+    fun setTeamTo(to: Set<String>) = _state.update { it.copy(teamTo = to) }
 
     fun dismissTeamSheet() = _state.update { it.copy(teamSheetOpen = false, teamProposal = null) }
 
